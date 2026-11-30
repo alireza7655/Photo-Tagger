@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.1.0 — photo-date preview
+
+- Added optional Gregorian (Miladi) and Solar Hijri (Shamsi) photo dates, with year and month precision.
+- Stored structured dates and inclusive Gregorian sorting ranges in projects, recovery drafts, optional embedded XMP, and exports.
+- Kept unknown dates unknown and preserved camera/scanning timestamps.
+- Read Unicode descriptions from XMP before the legacy EXIF ASCII field.
+
+
 ## 3.0.1
 
 - Kept Preview and raster exports from mutating saved badge positions.

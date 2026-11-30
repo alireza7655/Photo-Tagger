@@ -1,3 +1,4 @@
+from photo_dates import normalize_photo_date
 import os
 import uuid
 import math
@@ -288,7 +289,8 @@ class ProjectDocument:
         created_at: Optional[str] = None,
         updated_at: Optional[str] = None,
         is_dirty: bool = False,
-        extra: Optional[Dict[str, Any]] = None
+        extra: Optional[Dict[str, Any]] = None,
+        photo_date: Optional[Dict[str, Any]] = None
     ):
         self.image_path = image_path
         self.image_filename = os.path.basename(image_path) if image_path else ""
@@ -298,6 +300,10 @@ class ProjectDocument:
         self.content_fingerprint = content_fingerprint or ""
         self.tags = list(tags) if tags is not None else []
         self.description = str(description) if description is not None else ""
+        try:
+            self.photo_date = normalize_photo_date(photo_date)
+        except ValueError as error:
+            raise SchemaError(str(error)) from error
         self.style = style if style is not None else TagStyle()
         self.schema_version = int(schema_version)
         now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
@@ -370,7 +376,8 @@ class ProjectDocument:
         pil_image: Optional[Image.Image] = None,
         preset_name: Optional[str] = None,
         badge_shape: Optional[str] = None,
-        font_family: Optional[str] = None
+        font_family: Optional[str] = None,
+        photo_date: Optional[Dict[str, Any]] = None
     ) -> None:
         """
         Synchronizes UI edits into this authoritative ProjectDocument:
@@ -380,6 +387,8 @@ class ProjectDocument:
         - Automatically computes content_fingerprint if missing.
         """
         self.description = str(description)
+        if photo_date is not None:
+            self.photo_date = normalize_photo_date(photo_date)
         self.style.color_theme = str(color_theme)
         self.style.font_size_preset = str(font_size_preset)
         if preset_name is not None:
@@ -440,6 +449,7 @@ class ProjectDocument:
                 "content_fingerprint": self.content_fingerprint
             },
             "description": self.description,
+            "photo_date": normalize_photo_date(self.photo_date),
             "style": self.style.to_dict(),
             "tags": [tag.to_dict() for tag in self.tags],
             "metadata": {
@@ -502,6 +512,7 @@ class ProjectDocument:
             image_height=height,
             tags=tags,
             description=str(migrated_data.get("description", "")),
+            photo_date=migrated_data.get("photo_date"),
             style=style,
             orientation=int(img_info.get("orientation", 1)),
             content_fingerprint=str(img_info.get("content_fingerprint", "")),

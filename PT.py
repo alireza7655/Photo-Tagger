@@ -1,3 +1,4 @@
+from photo_dates import normalize_photo_date, photo_date_label, GREGORIAN_MONTHS, SHAMSI_MONTHS
 import os
 import sys
 import json
@@ -435,6 +436,7 @@ class PhotoTaggerApp(ctk.CTk):
         # Bounding boxes: list of dicts: {'name': '...', 'x': cx, 'y': cy, 'w': nw, 'h': nh}
         self.faces = []
         self.description = ""
+        self.photo_date = normalize_photo_date()
         self.is_modified = False
         
         # Hover and Selection state
@@ -1109,6 +1111,54 @@ class PhotoTaggerApp(ctk.CTk):
 
         self.lbl_detail_size = ctk.CTkLabel(self.details_info_card, text="Disk Size: -", font=("Segoe UI", 12), text_color="#a6adc8", anchor="w")
         self.lbl_detail_size.pack(fill="x", padx=8, pady=(1, 6))
+
+        date_card = ctk.CTkFrame(
+            self.tab_details_frame, fg_color=COLOR_WORKSPACE, corner_radius=8,
+            border_width=1, border_color=COLOR_BORDER_SUBTLE,
+        )
+        date_card.pack(fill="x", padx=4, pady=(6, 8))
+        ctk.CTkLabel(date_card, text="Photo Date", font=("Segoe UI", 14, "bold"),
+                     anchor="w").pack(fill="x", padx=10, pady=(8, 2))
+        ctk.CTkLabel(date_card, text="Calendar", font=("Segoe UI", 12),
+                     text_color=COLOR_TEXT_SECONDARY, anchor="w").pack(fill="x", padx=10)
+        self.combo_date_calendar = ctk.CTkComboBox(
+            date_card, values=["- (None)", "Gregorian (Miladi)", "Solar Hijri (Shamsi)"],
+            state="readonly", height=32, font=("Segoe UI", 13),
+            command=self.on_photo_date_changed,
+        )
+        self.combo_date_calendar.pack(fill="x", padx=10, pady=(0, 8))
+        fields = ctk.CTkFrame(date_card, fg_color="transparent")
+        fields.pack(fill="x", padx=10)
+        fields.grid_columnconfigure(0, weight=0)
+        fields.grid_columnconfigure(1, weight=1)
+        for row, text in enumerate(("Year", "Month")):
+            ctk.CTkLabel(fields, text=text, width=48, anchor="w", font=("Segoe UI", 12),
+                         text_color=COLOR_TEXT_SECONDARY).grid(row=row, column=0, sticky="w", padx=(0, 6))
+        self.combo_date_year = ctk.CTkComboBox(
+            fields, values=["- (None)"], width=140, height=32,
+            font=("Segoe UI", 13), command=self.on_photo_date_changed,
+        )
+        self.combo_date_year.grid(row=0, column=1, sticky="ew", pady=(0, 4))
+        self.combo_date_month = ctk.CTkComboBox(
+            fields, values=["- (None)"], state="readonly", width=140, height=32,
+            font=("Segoe UI", 13), command=self.on_photo_date_changed,
+        )
+        self.combo_date_month.grid(row=1, column=1, sticky="ew", pady=(0, 4))
+        for field in (self.combo_date_calendar, self.combo_date_year, self.combo_date_month):
+            field.configure(fg_color=COLOR_PHOTO_MATTE, border_width=1,
+                            border_color=COLOR_BORDER_SUBTLE, corner_radius=6,
+                            dropdown_fg_color=COLOR_SETTINGS_SURFACE)
+        self.combo_date_year.bind("<Return>", self.on_photo_date_changed)
+        self.combo_date_year.bind("<FocusOut>", self.on_photo_date_changed)
+        self.combo_date_year.bind("<KeyRelease>", self.on_photo_date_changed)
+        self.lbl_photo_date = ctk.CTkLabel(
+            date_card, text="", font=("Segoe UI", 11),
+            text_color=COLOR_TEXT_SECONDARY, anchor="w", justify="left",
+            wraplength=230,
+        )
+        self.lbl_photo_date.pack(fill="x", padx=10, pady=(5, 8))
+        WidgetTooltip(self.combo_date_year, "Choose a year or type any year from 1 to 2999.")
+        self.refresh_photo_date_fields()
 
         # Description Header & Input Box
         self.desc_label = ctk.CTkLabel(self.tab_details_frame, text="General Photo Description", font=("Segoe UI", 14, "bold"), text_color=COLOR_TEXT_PRIMARY, anchor="w")
@@ -2307,6 +2357,8 @@ class PhotoTaggerApp(ctk.CTk):
                 self.current_doc = None
                 self.faces = []
                 self.description = ""
+                self.photo_date = normalize_photo_date()
+                self.refresh_photo_date_fields()
                 self.selected_face_idx = self.hovered_face_idx = None
                 self.last_bg_key = None
                 self._image_rotated = False
@@ -2454,6 +2506,7 @@ class PhotoTaggerApp(ctk.CTk):
         self.current_doc.sync_from_app_state(
             faces_dicts=getattr(self, 'faces', []),
             description=desc_text,
+            photo_date=getattr(self, "photo_date", None),
             color_theme=color_val,
             font_size_preset=size_val,
             pil_image=getattr(self, 'original_pil_image', None),
@@ -2749,10 +2802,10 @@ class PhotoTaggerApp(ctk.CTk):
             self.combo_format.set(previous_format)
 
     def save_project_only(self):
-        """
-        Saves ONLY the project sidecar (.phototagger.json).
-        Never touches the source photo file, never re-encodes pixels.
-        """
+        """Save the editable project without re-encoding the source photo."""
+        if hasattr(self, "combo_date_year") and not self.on_photo_date_changed():
+            self.set_status("Save stopped: check the photo date year.")
+            return False
         if not getattr(self, 'current_image_path', None) or not getattr(self, 'original_pil_image', None):
             return False
             
@@ -2774,6 +2827,7 @@ class PhotoTaggerApp(ctk.CTk):
         self.current_doc.sync_from_app_state(
             faces_dicts=getattr(self, 'faces', []),
             description=desc_text,
+            photo_date=getattr(self, "photo_date", None),
             color_theme=color_val,
             font_size_preset=size_val,
             pil_image=self.original_pil_image,
@@ -2954,6 +3008,8 @@ class PhotoTaggerApp(ctk.CTk):
                 self.current_doc = staged_doc
                 self.faces = staged_faces
                 self.description = staged_desc
+                self.photo_date = normalize_photo_date(staged_doc.photo_date)
+                self.refresh_photo_date_fields()
                 self.selected_face_idx = None
                 self.hovered_face_idx = None
                 self.drawing = False
@@ -3147,6 +3203,7 @@ class PhotoTaggerApp(ctk.CTk):
                         color_style=color_style,
                         font_size_style=font_style,
                         description=self.description,
+                        photo_date=getattr(self, "photo_date", None),
                         for_editor=False,
                         style_preset=current_preset,
                         badge_shape=selected_shape,
@@ -4151,6 +4208,74 @@ class PhotoTaggerApp(ctk.CTk):
                         pass
                 self.redraw_debounce_id = self.canvas.after(200, self.draw_canvas)
                 
+    def refresh_photo_date_fields(self):
+        date = self.photo_date
+        title = {None: "- (None)", "gregorian": "Gregorian (Miladi)",
+                 "solar_hijri": "Solar Hijri (Shamsi)"}[date["calendar"]]
+        self.combo_date_calendar.set(title)
+        self._configure_photo_date_choices(date["calendar"])
+        self.combo_date_year.set(str(date["year"]) if date["year"] else "- (None)")
+        month_names = SHAMSI_MONTHS if date["calendar"] == "solar_hijri" else GREGORIAN_MONTHS
+        self.combo_date_month.set(
+            month_names[date["month"] - 1] if date["month"] else "- (None)"
+        )
+        self.lbl_photo_date.configure(text=photo_date_label(date), text_color=COLOR_TEXT_SECONDARY)
+
+    def _configure_photo_date_choices(self, system):
+        import datetime
+        current = datetime.date.today().year
+        if system == "solar_hijri":
+            import jdatetime
+            current = jdatetime.date.today().year
+        oldest = 1200 if system == "solar_hijri" else 1800
+        years = ["- (None)"] + ([str(year) for year in range(current + 10, oldest - 1, -1)] if system else [])
+        if self.combo_date_year.cget("values") != years:
+            self.combo_date_year.configure(values=years)
+        months = SHAMSI_MONTHS if system == "solar_hijri" else GREGORIAN_MONTHS
+        self.combo_date_month.configure(
+            values=["- (None)"] + (list(months) if system else []),
+            state="readonly",
+        )
+        self.combo_date_year.configure(state="normal" if system else "readonly")
+
+    def on_photo_date_changed(self, event=None):
+        if getattr(self, "_hydrating", False):
+            return True
+        if not getattr(self, "current_image_path", None):
+            self.photo_date = normalize_photo_date()
+            self.refresh_photo_date_fields()
+            return True
+        system = {"Gregorian (Miladi)": "gregorian",
+                  "Solar Hijri (Shamsi)": "solar_hijri"}.get(self.combo_date_calendar.get())
+        self._configure_photo_date_choices(system)
+        if system and self.photo_date["calendar"] and system != self.photo_date["calendar"]:
+            month_names = SHAMSI_MONTHS if system == "solar_hijri" else GREGORIAN_MONTHS
+            month = self.photo_date["month"]
+            self.combo_date_month.set(month_names[month - 1] if month else "- (None)")
+        try:
+            year_text = self.combo_date_year.get().strip()
+            year = None if not system or year_text in ("", "-", "- (None)") else int(year_text)
+            month_text = self.combo_date_month.get()
+            month_names = SHAMSI_MONTHS if system == "solar_hijri" else GREGORIAN_MONTHS
+            month = None if not system or month_text.startswith("-") else month_names.index(month_text) + 1
+            value = normalize_photo_date({
+                "calendar": system, "year": year if system else None,
+                "month": month if system else None,
+            })
+        except (ValueError, OverflowError):
+            self.lbl_photo_date.configure(text="Enter a year from 1 to 2999, or choose None.",
+                                          text_color="#FBBF24")
+            return False
+        if value != self.photo_date:
+            self.photo_date = value
+            self.set_modified(True, project=True, metadata=True)
+            self.set_status("Photo date updated.")
+        self.lbl_photo_date.configure(text=photo_date_label(value), text_color=COLOR_TEXT_SECONDARY)
+        if system is None:
+            self.combo_date_year.set("- (None)")
+            self.combo_date_month.set("- (None)")
+        return True
+
     def on_description_changed(self, event):
         new_desc = self.desc_textbox.get("1.0", "end-1c").strip()
         if self.description != new_desc:
@@ -4210,6 +4335,10 @@ class PhotoTaggerApp(ctk.CTk):
     # Save & File Navigation Functions
     # ----------------------------------------------------
     def save_current(self):
+        if hasattr(self, "combo_date_year") and not self.on_photo_date_changed():
+            self.set_status("Save stopped: check the photo date year.")
+            return False
+
         if not getattr(self, 'current_image_path', None):
             return False
             
@@ -4301,6 +4430,7 @@ class PhotoTaggerApp(ctk.CTk):
             candidate_doc.sync_from_app_state(
                 faces_dicts=getattr(self, 'faces', []),
                 description=desc_text,
+                photo_date=getattr(self, "photo_date", None),
                 color_theme=color_val,
                 font_size_preset=size_val,
                 pil_image=getattr(self, 'original_pil_image', None),
@@ -4361,7 +4491,8 @@ class PhotoTaggerApp(ctk.CTk):
                     target_path,
                     self.faces,
                     self.description,
-                    original_path=self.current_image_path
+                    original_path=self.current_image_path,
+                    photo_date=getattr(self, "photo_date", None),
                 )
                 if not metadata_success:
                     conversion_failed = True
@@ -4526,6 +4657,7 @@ class PhotoTaggerApp(ctk.CTk):
         self.current_doc.sync_from_app_state(
             faces_dicts=getattr(self, 'faces', []),
             description=desc_text,
+            photo_date=getattr(self, "photo_date", None),
             color_theme=color_val,
             font_size_preset=size_val,
             pil_image=getattr(self, 'original_pil_image', None),
@@ -4536,7 +4668,7 @@ class PhotoTaggerApp(ctk.CTk):
 
         # Step 1: Write embedded photo metadata
         try:
-            metadata_success = write_photo_metadata(target_path, self.faces, self.description)
+            metadata_success = write_photo_metadata(target_path, self.faces, self.description, photo_date=getattr(self, "photo_date", None))
         except Exception as e:
             print(f"Error writing photo metadata: {e}")
             metadata_success = False
@@ -4634,15 +4766,15 @@ class PhotoTaggerApp(ctk.CTk):
         export_source = self.original_pil_image if getattr(self, '_image_rotated', False) and self.original_pil_image is not None else self.current_image_path
         
         # 1. Export Output 2-a Numbered (draw_names = False)
-        success_num = draw_annotations_on_image(export_source, self.faces, numbered_path, draw_names=False, color_style=color_style, font_size_style=font_size_style, description=self.description, style_preset=active_preset, badge_shape=selected_shape, font_family=selected_tag_font)
+        success_num = draw_annotations_on_image(export_source, self.faces, numbered_path, draw_names=False, color_style=color_style, font_size_style=font_size_style, description=self.description, style_preset=active_preset, badge_shape=selected_shape, font_family=selected_tag_font, photo_date=getattr(self, "photo_date", None))
         
         # 2. Export Output 2-b Tagged (draw_names = True)
-        success_tag = draw_annotations_on_image(export_source, self.faces, tagged_path, draw_names=True, color_style=color_style, font_size_style=font_size_style, description=self.description, style_preset=active_preset, badge_shape=selected_shape, font_family=selected_tag_font)
+        success_tag = draw_annotations_on_image(export_source, self.faces, tagged_path, draw_names=True, color_style=color_style, font_size_style=font_size_style, description=self.description, style_preset=active_preset, badge_shape=selected_shape, font_family=selected_tag_font, photo_date=getattr(self, "photo_date", None))
         
         # 3. Export Output 1-a (Interactive HTML) & Output 1-b (Interactive SVG)
         rot_pil = self.original_pil_image if getattr(self, '_image_rotated', False) else None
-        success_html = write_interactive_html(self.current_image_path, self.faces, self.description, color_style=color_style, font_size_style=font_size_style, font_family=selected_tag_font, source_image=rot_pil)
-        success_svg = write_interactive_svg(self.current_image_path, self.faces, self.description, color_style=color_style, font_size_style=font_size_style, font_family=selected_tag_font, source_image=rot_pil)
+        success_html = write_interactive_html(self.current_image_path, self.faces, self.description, color_style=color_style, font_size_style=font_size_style, font_family=selected_tag_font, source_image=rot_pil, photo_date=getattr(self, "photo_date", None))
+        success_svg = write_interactive_svg(self.current_image_path, self.faces, self.description, color_style=color_style, font_size_style=font_size_style, font_family=selected_tag_font, source_image=rot_pil, photo_date=getattr(self, "photo_date", None))
         
         results = [
             ("Output 1-a (Interactive HTML)", os.path.basename(html_path), bool(success_html)),

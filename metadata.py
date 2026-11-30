@@ -1,3 +1,4 @@
+from photo_dates import append_photo_date_xmp, read_photo_date_xmp, catalog_json, catalog_xmp
 try:
     import defusedxml.ElementTree as ET
 except ImportError:
@@ -71,6 +72,7 @@ def read_photo_metadata(image_path):
     """
     metadata = {
         'description': '',
+        'photo_date': read_photo_date_xmp(ET.Element('empty')),
         'tags': []
     }
     
@@ -82,14 +84,14 @@ def read_photo_metadata(image_path):
                 metadata['description'] = str(exif[270]).strip()
                 
             # 2. Read XMP bytes
-            xmp_bytes = img.info.get("xmp")
+            xmp_bytes = img.info.get("xmp") or img.info.get("XML:com.adobe.xmp")
             if not xmp_bytes:
                 if metadata['tags']:
                     metadata['tags'] = sort_faces_spatial(metadata['tags'])
                 return metadata
             
             try:
-                xmp_str = xmp_bytes.decode('utf-8', errors='ignore')
+                xmp_str = xmp_bytes.decode('utf-8', errors='ignore') if isinstance(xmp_bytes, bytes) else xmp_bytes
                 # Extract xml block cleanly
                 match = re.search(r'(<x:xmpmeta.*?</x:xmpmeta>)', xmp_str, re.DOTALL)
                 if match:
@@ -102,13 +104,18 @@ def read_photo_metadata(image_path):
                     metadata['tags'] = sort_faces_spatial(metadata['tags'])
                 return metadata
 
-            # 3. Read general description from XMP dc:description if not found in EXIF
-            if not metadata['description']:
-                dc_desc = root.find('.//{http://purl.org/dc/elements/1.1/}description')
-                if dc_desc is not None:
-                    li = dc_desc.find('.//{http://www.w3.org/1999/02/22-rdf-syntax-ns#}li')
-                    if li is not None and li.text:
-                        metadata['description'] = li.text.strip()
+            try:
+                metadata["photo_date"] = read_photo_date_xmp(root)
+            except (ValueError, OverflowError):
+                # A malformed optional date must not hide readable people or descriptions.
+                pass
+
+            # XMP retains Unicode that the legacy EXIF ASCII field can lose.
+            dc_desc = root.find('.//{http://purl.org/dc/elements/1.1/}description')
+            if dc_desc is not None:
+                li = dc_desc.find('.//{http://www.w3.org/1999/02/22-rdf-syntax-ns#}li')
+                if li is not None and li.text:
+                    metadata['description'] = li.text.strip()
 
             # 4. Read face regions
             mwg_regions = root.find('.//{http://www.metadataworkinggroup.org/schemas/regions/}Regions')
@@ -157,7 +164,7 @@ def read_photo_metadata(image_path):
         
     return metadata
 
-def write_photo_metadata(image_path, tags, description, original_path=None):
+def write_photo_metadata(image_path, tags, description, original_path=None, photo_date=None):
     """
     Writes face regions (MWG & Microsoft format) and description (EXIF & XMP) back to the target image path.
     Supports JPEG, PNG, and WebP formats. Handles conversions from original_path.
@@ -169,7 +176,9 @@ def write_photo_metadata(image_path, tags, description, original_path=None):
         # Load the original/source image
         with Image.open(load_path) as img:
             width, height = img.size
-            existing_xmp_bytes = img.info.get("xmp")
+            existing_xmp_bytes = img.info.get("xmp") or img.info.get("XML:com.adobe.xmp")
+            if isinstance(existing_xmp_bytes, str):
+                existing_xmp_bytes = existing_xmp_bytes.encode("utf-8")
             exif = img.getexif() or Image.Exif()
             
             # Determine target format from extension
@@ -248,6 +257,9 @@ def write_photo_metadata(image_path, tags, description, original_path=None):
                 ):
                     desc.remove(child)
  
+            if photo_date is not None:
+                append_photo_date_xmp(desc, photo_date)
+
             # Update XMP dc:description
             if description:
                 dc_desc = ET.SubElement(desc, '{http://purl.org/dc/elements/1.1/}description')
@@ -412,7 +424,7 @@ def resolve_font_files_for_family(font_family: str = "Segoe UI"):
         ]
 
 
-def write_interactive_html(image_path, tags, description, color_style=None, font_size_style=None, font_family="Segoe UI", source_image=None):
+def write_interactive_html(image_path, tags, description, color_style=None, font_size_style=None, font_family="Segoe UI", source_image=None, photo_date=None):
     """
     Exports a standalone interactive HTML file packaging the image (in Base64)
     with CSS-styled hover overlays and tooltips.
@@ -477,6 +489,8 @@ def write_interactive_html(image_path, tags, description, color_style=None, font
             desc_escaped = html.escape(description)
             desc_banner_html = f'<div class="description-banner" dir="auto">Description: {desc_escaped}</div>'
 
+        catalog = catalog_json(description, photo_date).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+
         # 3. Construct self-contained HTML
         html_content = f"""<!DOCTYPE html>
 <html lang="en">
@@ -484,6 +498,7 @@ def write_interactive_html(image_path, tags, description, color_style=None, font
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Photo Tagger - Interactive View</title>
+    <script type="application/json" id="phototagger-catalog">{catalog}</script>
     <style>
         body {{
             margin: 0;
@@ -632,7 +647,7 @@ def write_interactive_html(image_path, tags, description, color_style=None, font
         print(f"Error exporting interactive HTML: {e}")
         return False
 
-def write_interactive_svg(image_path, tags, description, color_style=None, font_size_style=None, font_family="Segoe UI", source_image=None):
+def write_interactive_svg(image_path, tags, description, color_style=None, font_size_style=None, font_family="Segoe UI", source_image=None, photo_date=None):
     """
     Exports a standalone interactive SVG file packaging the image (in Base64)
     with SVG rect overlays and native hover tooltips.
@@ -699,7 +714,9 @@ def write_interactive_svg(image_path, tags, description, color_style=None, font_
   </g>"""
 
         # 4. Construct SVG content
+        catalog = html.escape(catalog_json(description, photo_date))
         svg_content = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="100%" height="100%">
+  <metadata id="phototagger-catalog">{catalog}</metadata>
   <style>
     .face-box {{
       fill: rgba(0, 0, 0, 0);
@@ -1260,7 +1277,8 @@ def draw_annotations_on_image(
     for_editor=False,
     style_preset="Classic",
     badge_shape="auto",
-    font_family="Segoe UI"
+    font_family="Segoe UI",
+    photo_date=None
 ):
     """
     Reads the image, draws bounding boxes and labels for each tag, and renders the result.
@@ -1732,6 +1750,15 @@ def draw_annotations_on_image(
         elif fmt == 'WEBP':
             save_params['quality'] = 95
             
+        if photo_date is not None:
+            packet = catalog_xmp(description, photo_date)
+            if fmt == "PNG":
+                from PIL.PngImagePlugin import PngInfo
+                info = PngInfo()
+                info.add_itxt("XML:com.adobe.xmp", packet.decode("utf-8"))
+                save_params["pnginfo"] = info
+            else:
+                save_params["xmp"] = packet
         final_output_img.save(output_path, **save_params)
         return True
     except Exception as e:

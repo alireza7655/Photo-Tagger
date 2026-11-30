@@ -3,3 +3,5 @@ pillow>=12.2.0
 opencv-python>=4.13.0,<5
 arabic-reshaper>=3.0.0
 python-bidi>=0.4.2
+
+jdatetime>=5.2,<7

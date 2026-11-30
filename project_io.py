@@ -228,6 +228,7 @@ def import_from_image_metadata(
         image_height=height,
         tags=face_tags,
         description=description,
+        photo_date=data.get("photo_date"),
         style=existing_style or TagStyle(),
         orientation=orientation,
         content_fingerprint=fingerprint,

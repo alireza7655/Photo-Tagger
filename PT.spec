@@ -3,7 +3,7 @@ from PyInstaller.utils.hooks import collect_all
 
 datas = [('app_logo.png', '.'), ('app_icon.ico', '.'), ('VERSION', '.'), ('assets', 'assets')]
 binaries = []
-hiddenimports = ['arabic_reshaper', 'bidi', 'bidi.algorithm']
+hiddenimports = ['arabic_reshaper', 'bidi', 'bidi.algorithm', 'jdatetime', 'jalali_core']
 
 tmp_ret = collect_all('customtkinter')
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
@@ -38,7 +38,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='PhotoTagger_v3.0.1',
+    name='PhotoTagger_v3.1.0',
     icon='app_icon.ico',
     debug=False,
     bootloader_ignore_signals=False,

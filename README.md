@@ -1,4 +1,4 @@
-# Photo Tagger 3.0.1
+# Photo Tagger 3.1.0
 
 Photo Tagger is a Windows desktop app for tagging people in photos, refining badge positions, and sharing annotated copies. It supports English and Persian labels and opens JPEG, PNG, and WebP files.
 
@@ -7,7 +7,7 @@ Photo Tagger is a Windows desktop app for tagging people in photos, refining bad
 
 ## Install on Windows
 
-Download and extract `PhotoTagger_v3.0.1_source.zip` from the [v3.0.1 release](https://github.com/alireza7655/Photo-Tagger/releases/tag/v3.0.1), then follow **Run from source** below. This version is supplied as a source package for personal use with Python 3.12. Windows Smart App Control may block the unsigned executable supplied with earlier releases.
+Version 3.1.0 is being reviewed on the photo-date feature branch. Follow **Run from source** below with Python 3.12. The published [v3.0.1 release](https://github.com/alireza7655/Photo-Tagger/releases/tag/v3.0.1) remains available. Windows Smart App Control may block the unsigned executable supplied with earlier releases.
 
 ## Tag and export a photo
 
@@ -20,6 +20,16 @@ Download and extract `PhotoTagger_v3.0.1_source.zip` from the [v3.0.1 release](h
 Use the arrow beside **Save** to enable **Also write tags into the photo**. It is off by default and the app remembers your choice. Save always writes the editable project first. When enabled, it also embeds tags in the original photo, independently of the export format. If that second step fails, the app reports the failure and preserves the saved project.
 
 The charcoal workspace includes a scrollable inspector, zoom and fit controls, and photo rotation. Keyboard shortcuts include **Ctrl+O** to open, **Ctrl+S** to save the project, **Ctrl+E** to export, **Ctrl+0** to fit, and **F1** for Help.
+
+## Photo dates and future cataloguing
+
+In **Details → Photo Date**, select **Gregorian (Miladi)** or **Solar Hijri (Shamsi)**, then choose a year and month. Each field includes **- (None)**. You can type a year from 1 to 2999 if it is outside the suggested list. A missing year is retained as unknown. Changing the calendar reinterprets the entered year and month numbers in that calendar.
+
+Save stores the description and structured date in the photo's project file. The optional **Also write tags into the photo** setting additionally embeds the date in Photo Tagger's XMP namespace. JPEG, PNG and WebP exports carry the description and date in XMP. Interactive HTML and SVG contain an explicit JSON catalog record.
+
+For scripts, use the project's top-level `description` and `photo_date` fields. The date includes `calendar`, `year`, `month`, `precision`, `gregorian_start` and `gregorian_end`. The Gregorian boundaries are an inclusive range for sorting across calendars. They are not an exact capture date. For example, Mordad 1342 spans 1963-07-23 through 1963-08-22. Year-only dates span that calendar year. Month-only dates have no sorting range until a year is supplied.
+
+Existing projects open with no selected photo date. Camera and scanning timestamps are left as recorded. See [the date data format](PHOTO_DATE_FORMAT.md) for examples and export locations.
 
 ## Run from source
 
