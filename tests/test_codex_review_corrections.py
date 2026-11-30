@@ -286,7 +286,7 @@ def test_u1_mode_sync_and_responsive_layout(app):
 
     # 2. Verify Action Buttons in Header Row
     assert hasattr(app, 'btn_save_project')
-    assert hasattr(app, 'btn_write_tags')
+    assert hasattr(app, 'btn_save_options')
     assert hasattr(app, 'btn_export_annotated')
     assert hasattr(app, 'combo_format')
     

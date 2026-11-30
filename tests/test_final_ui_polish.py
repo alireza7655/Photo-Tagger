@@ -82,11 +82,11 @@ def test_truthful_dpi_reporting_no_fake_300_dpi(app, tmp_path):
 
 def test_top_row_clarity_and_labels(app):
     """
-    Review Item 2: Save Project is clearly labeled distinct from Write Tags.
+    Review Item 2: Save and its options menu are distinct from Export.
     Format selector clearly indicates 'Format: Original'.
     """
-    assert app.btn_save_project.cget("text") == "Save Project"
-    assert app.btn_write_tags.cget("text") == "Write Tags"
+    assert app.btn_save_project.cget("text") == "Save"
+    assert app.btn_save_options.cget("text") == "▾"
     assert app.btn_export_annotated.cget("text") == "Export Files"
     
     # Format selector
@@ -166,9 +166,9 @@ def test_header_reflow_880_compact_and_wide(app):
     app.update_idletasks()
     
     assert app.btn_save_project.winfo_manager() == "pack"
-    assert app.btn_save_project.cget("text") == "Save Project"
-    assert app.btn_write_tags.winfo_manager() == "pack"
-    assert app.btn_write_tags.cget("text") == "Write Tags"
+    assert app.btn_save_project.cget("text") == "Save"
+    assert app.btn_save_options.winfo_manager() == "pack"
+    assert app.btn_save_options.cget("text") == "▾"
     assert app.btn_export_annotated.winfo_manager() == "pack"
     assert app.btn_export_annotated.cget("text") == "Export Files"
     assert app.combo_format.winfo_manager() == "pack"
@@ -183,7 +183,7 @@ def test_header_reflow_880_compact_and_wide(app):
     app.update_idletasks()
     
     assert app.btn_save_project.winfo_manager() == "pack"
-    assert app.btn_write_tags.winfo_manager() == "pack"
+    assert app.btn_save_options.winfo_manager() == "pack"
     assert app.btn_export_annotated.winfo_manager() == "pack"
     assert app.combo_format.winfo_manager() == "pack"
     assert app.btn_open_folder.winfo_manager() == "pack"
@@ -415,7 +415,7 @@ def test_mode_switcher_responsive_placement_and_no_clipping(app):
     # Ensure Row 0 actions are preserved
     assert app.btn_export_annotated.winfo_manager() == "pack"
     assert app.btn_save_project.winfo_manager() == "pack"
-    assert app.btn_write_tags.winfo_manager() == "pack"
+    assert app.btn_save_options.winfo_manager() == "pack"
     assert app.btn_overflow.winfo_manager() == "pack"
 
     # 2. Test at minimum supported window size (680x360)
@@ -485,10 +485,10 @@ def test_tag_color_accent_all_eight_swatches_canonical_palette(app, tmp_path):
         assert app.combo_style_color.get() == swatch_name
         assert f"({swatch_name})" in app.lbl_style_color.cget("text")
 
-    # Part B: Preset override test (High Contrast preset default is Yellow, subsequent click overrides to Teal)
+    # Preset switches preserve the selected accent; swatches still override it.
     app.combo_preset.set("High Contrast")
     app.on_preset_changed("High Contrast")
-    assert app.combo_style_color.get() == "Yellow"
+    assert app.combo_style_color.get() == "Black"
 
     # Click Purple while under High Contrast
     app.on_swatch_clicked("Purple")
@@ -548,28 +548,20 @@ def test_retired_duplicate_editor(app):
     assert app.slider_badge_scale.winfo_manager() == "pack"
 
 
-def test_write_tags_explained_and_duplicate_removed(app):
-    """
-    AG Appearance Handoff Section 4:
-    - Duplicate button in Details tab removed.
-    - Authoritative top action kept with clear tooltip and responsive label.
-    - Tooltip on Save Project and Format Selector.
-    """
-    # 1. Details tab duplicate is retired
-    assert hasattr(app, 'btn_write_tags_tab')
-    assert app.btn_write_tags_tab.winfo_manager() == "", "Duplicate Write Tags button must be removed from Details tab"
-
-    # 2. Authoritative top button remains packed
-    assert app.btn_write_tags.winfo_manager() == "pack"
-
-    # 3. Responsive label
-    app.reflow_header(1200)
-    assert app.btn_write_tags.cget("text") == "Write Tags to Photo"
-    app.reflow_header(880)
-    assert app.btn_write_tags.cget("text") == "Write Tags"
-
-    # 4. Top actions distinct
-    assert app.btn_save_project.cget("text") == "Save Project"
+def test_unified_save_and_options_replace_duplicate_actions(app):
+    assert app.btn_save_project.winfo_manager() == "pack"
+    assert app.btn_save_project.cget("command").__name__ == "on_save_project"
+    assert app.btn_save_options.cget("command").__name__ == "show_save_options"
+    for width in (880, 1200):
+        app.reflow_header(width)
+        assert app.btn_save_project.cget("text") == "Save"
+        assert app.btn_save_options.winfo_manager() == "pack"
+        assert app.btn_save_options.cget("text") == "▾"
+    visible_labels = [
+        widget.cget("text") for widget in app.action_frame.winfo_children()
+        if isinstance(widget, PT.ctk.CTkButton) and widget.winfo_manager()
+    ]
+    assert all("Write Tags" not in label for label in visible_labels)
     assert app.btn_export_annotated.cget("text") == "Export Files"
 
 

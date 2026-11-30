@@ -7,7 +7,7 @@ Photo Tagger is a Windows desktop app for tagging people in photos, refining bad
 
 ## Install on Windows
 
-Version 3.1.0 is being reviewed on the photo-date feature branch. Follow **Run from source** below with Python 3.12. The published [v3.0.1 release](https://github.com/alireza7655/Photo-Tagger/releases/tag/v3.0.1) remains available. Windows Smart App Control may block the unsigned executable supplied with earlier releases.
+Download and extract `PhotoTagger_v3.1.0_source.zip` from the [v3.1.0 release](https://github.com/alireza7655/Photo-Tagger/releases/tag/v3.1.0), then follow **Run from source** below with Python 3.12. The source package supports personal use with Python. Windows Smart App Control may block unsigned standalone builds.
 
 ## Tag and export a photo
 
@@ -39,6 +39,7 @@ From a Windows terminal with Python 3.12 installed:
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe PT.py
+# After setup, double-click Launch_Photo_Tagger.bat to open the app.
 ```
 
 To build the standalone executable, install PyInstaller into the same environment and run `.\.venv\Scripts\python.exe -m PyInstaller --noconfirm PT.spec`. The executable is written to `dist`.

@@ -49,7 +49,7 @@ try:
     with open(VERSION_FILE, "r", encoding="utf-8") as _vf:
         APP_VERSION = _vf.read().strip()
 except Exception:
-    APP_VERSION = "3.0.1" 
+    APP_VERSION = "3.1.0" 
 
 # Configure customtkinter appearance
 ctk.set_appearance_mode("Dark")
@@ -1091,8 +1091,8 @@ class PhotoTaggerApp(ctk.CTk):
             "• Tagging: Click and drag to add face box.\n"
             "• Naming: Type names in cards above.\n"
             "• Layout: Switch to Layout mode to drag badges.\n"
-            "• Persistence: Save Project writes sidecar only.\n"
-            "• Photo Safe: Image bytes are never modified by project saves."
+            "• Save: Keeps the editable project and its photo date.\n"
+            "• Save options: Embedding tags also updates the photo."
         )
         self.instr_desc = ctk.CTkLabel(self.instr_card, text=instr_text, font=("Segoe UI", 12), justify="left", text_color="#a6adc8")
         self.instr_expanded = False
@@ -1701,6 +1701,15 @@ class PhotoTaggerApp(ctk.CTk):
                 ("Layout Mode", "Reposition tags freely with magnetic leader lines, scale badges, and customize palette."),
                 ("Preview Mode", "Inspect exact final composite export with non-destructive overlays.")
             ]),
+            ("PHOTO DATES & CATALOGUING", [
+                ("Where", "Details → Photo Date"),
+                ("Calendar", "Gregorian (Miladi) or Solar Hijri (Shamsi)."),
+                ("Year / Month", "Choose known values. None keeps the date unknown."),
+                ("Save", "Stores the date and description in the project."),
+                ("Save options", "Optionally embed them into the original photo."),
+                ("Sorting", "Exports include structured dates for scripts and AI."),
+                ("Precision", "Year/month ranges preserve uncertainty about the day.")
+            ]),
             ("KEYBOARD SHORTCUTS", [
                 ("Ctrl + O", "Open a single photo"),
                 ("Ctrl + S", "Save project and optionally embed tags (Save options)"),
@@ -1736,7 +1745,7 @@ class PhotoTaggerApp(ctk.CTk):
                 row.pack(fill="x", padx=12, pady=2)
                 lbl_k = ctk.CTkLabel(row, text=k, font=("Segoe UI", 10, "bold"), text_color="#38bdf8", width=110, anchor="w")
                 lbl_k.pack(side="left")
-                lbl_d = ctk.CTkLabel(row, text=desc, font=("Segoe UI", 10), text_color="#cbd5e1", anchor="w")
+                lbl_d = ctk.CTkLabel(row, text=desc, font=("Segoe UI", 11), text_color="#cbd5e1", anchor="w", justify="left", wraplength=300)
                 lbl_d.pack(side="left", fill="x", expand=True)
             
             ctk.CTkLabel(sec_card, text="", height=4).pack()

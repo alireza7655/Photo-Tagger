@@ -132,7 +132,7 @@ def test_secondary_buttons_idle_outlines(app_instance):
         app.btn_open_file,
         app.btn_open_folder,
         app.btn_export_annotated,
-        app.btn_write_tags,
+        app.btn_save_options,
         app.btn_overflow,
         app.btn_help,
         app.btn_undo,

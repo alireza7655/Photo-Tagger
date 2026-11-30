@@ -10,6 +10,24 @@ import pytest
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 import PT
+from types import MethodType
+from photo_dates import normalize_photo_date
+
+
+class AppState(SimpleNamespace):
+    # State-only fixture for handlers that use unified Save and photo dates.
+
+    def __init__(self, **values):
+        super().__init__(**values)
+        self.photo_date = normalize_photo_date()
+        self.refresh_photo_date_fields = Mock()
+        self.is_project_dirty = values.get("is_project_dirty", values.get("is_modified", False))
+        self.is_metadata_dirty = values.get("is_metadata_dirty", False)
+        self.write_tags_on_save = Mock(get=Mock(return_value=False))
+        self.has_unsaved_work = MethodType(PT.PhotoTaggerApp.has_unsaved_work, self)
+        if "save_current" in values:
+            self.on_save_project = values["save_current"]
+
 from models import (
     ProjectDocument,
     FaceTag,
@@ -44,7 +62,7 @@ def get_file_sha256(path):
 
 def test_close_handler_save_failure_blocks_destroy():
     """Verify R1: when save_current fails, destroy is NOT called and window remains."""
-    app = SimpleNamespace(
+    app = AppState(
         is_modified=True,
         current_image_path="photo.jpg",
         save_current=Mock(return_value=False),
@@ -57,7 +75,7 @@ def test_close_handler_save_failure_blocks_destroy():
 
 def test_close_handler_cancel_blocks_destroy():
     """Verify R1: when user selects Cancel, destroy is NOT called."""
-    app = SimpleNamespace(
+    app = AppState(
         is_modified=True,
         current_image_path="photo.jpg",
         save_current=Mock(),
@@ -70,7 +88,7 @@ def test_close_handler_cancel_blocks_destroy():
 
 def test_close_handler_save_success_allows_destroy():
     """Verify R1: when save_current succeeds, destroy is called."""
-    app = SimpleNamespace(
+    app = AppState(
         is_modified=True,
         current_image_path="photo.jpg",
         save_current=Mock(return_value=True),
@@ -89,7 +107,7 @@ def test_close_handler_discard_allows_destroy_and_cleans_draft(tmp_path):
         f.write("{}")
     assert has_draft(photo_file)
     
-    app = SimpleNamespace(
+    app = AppState(
         is_modified=True,
         current_image_path=photo_file,
         save_current=Mock(),
@@ -106,7 +124,7 @@ def test_close_handler_discard_allows_destroy_and_cleans_draft(tmp_path):
 
 def test_load_failure_preserves_prior_state_and_path():
     """Verify R2: failed image load leaves prior photo path, faces, and desc intact."""
-    app = SimpleNamespace(
+    app = AppState(
         current_image_path="prior_photo.jpg",
         is_modified=False,
         faces=[{"name": "Prior Face", "x": 0.5, "y": 0.5, "w": 0.2, "h": 0.2, "id": "uuid-1"}],
@@ -124,7 +142,7 @@ def test_load_failure_preserves_prior_state_and_path():
 
 def test_open_file_cancel_preserves_navigation_list():
     """Verify R2: cancelled open does not overwrite image_list or index."""
-    app = SimpleNamespace(
+    app = AppState(
         image_list=["img1.jpg", "img2.jpg"],
         current_image_idx=0,
         current_image_path="img1.jpg",
@@ -149,7 +167,7 @@ def test_corrupt_sidecar_byte_for_byte_preservation(tmp_path):
     with open(sidecar_file, "wb") as f:
         f.write(corrupt_bytes)
         
-    app = SimpleNamespace(
+    app = AppState(
         current_image_path="previous.jpg",
         faces=[],
         description="",
@@ -173,7 +191,7 @@ def test_future_schema_blocks_sidecar_save(tmp_path):
     with open(sidecar_file, "w") as f:
         f.write('{"schema_version": 999, "image": {"width": 64, "height": 64}, "tags": []}')
         
-    app = SimpleNamespace(
+    app = AppState(
         current_image_path=None,
         faces=[],
         description="",
@@ -200,7 +218,7 @@ def test_future_schema_blocks_sidecar_save(tmp_path):
 
 def test_draft_saved_on_zero_face_edit():
     """Verify R4: clearing all tags or deleting last face triggers draft write."""
-    app = SimpleNamespace(
+    app = AppState(
         current_image_path="test_zero.jpg",
         faces=[],
         title=Mock(),
@@ -230,7 +248,7 @@ def test_draft_hydration_does_not_capture_old_photo_description(tmp_path):
     # Create app state currently holding photo1's description
     mock_textbox = Mock()
     mock_textbox.get.return_value = "Stale Photo 1 Description"
-    app = SimpleNamespace(
+    app = AppState(
         current_image_path=photo1,
         original_pil_image=None,
         faces=[],
@@ -270,7 +288,7 @@ def test_identity_mismatch_detection(tmp_path):
     doc = ProjectDocument(image_path=photo_file, image_width=200, image_height=200)
     save_project_document(doc)
     
-    app = SimpleNamespace(
+    app = AppState(
         current_image_path="prev.jpg",
         faces=[],
         description="",
@@ -294,7 +312,7 @@ def test_conversion_target_collision_prompt(tmp_path):
     mock_fmt = Mock()
     mock_fmt.get.return_value = "PNG"
     
-    app = SimpleNamespace(
+    app = AppState(
         current_image_path=src_file,
         faces=[],
         description="",
@@ -322,7 +340,7 @@ def test_save_project_only_leaves_source_photo_hash_identical(tmp_path):
     original_hash = get_file_sha256(photo_file)
     
     pil_img = Image.open(photo_file)
-    app = SimpleNamespace(
+    app = AppState(
         current_image_path=photo_file,
         original_pil_image=pil_img,
         faces=[{"name": "Moved Badge Subject", "x": 0.5, "y": 0.5, "w": 0.2, "h": 0.2, "bx": 0.9, "by": 0.1}],
@@ -382,7 +400,7 @@ def test_c1_save_current_blocked_sidecars_protects_canonical_file(tmp_path):
     orig_sidecar_bytes = open(sidecar, "rb").read()
 
     pil_img = Image.open(photo)
-    app = SimpleNamespace(
+    app = AppState(
         current_image_path=photo,
         original_pil_image=pil_img,
         faces=[{"name": "Test", "x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2}],
@@ -413,7 +431,7 @@ def test_c1_corrupt_sidecar_backup_failure_aborts_loading(tmp_path):
         f.write('INVALID JSON {{{{')
     orig_bytes = open(sidecar, "rb").read()
 
-    app = SimpleNamespace(
+    app = AppState(
         current_image_path=None,
         is_modified=False,
         set_status=Mock()
@@ -434,7 +452,7 @@ def test_c2_failed_departure_preserves_dirty_and_recovery_draft(tmp_path):
     with open(draft_file, "w", encoding="utf-8") as f:
         f.write('{"draft": true}')
 
-    app = SimpleNamespace(
+    app = AppState(
         current_image_path=old_photo,
         is_modified=True,
         faces=[{"name": "KeepMe"}],
@@ -495,7 +513,7 @@ def test_c4_conversion_target_sidecar_collision_prompts_user(tmp_path):
     orig_sidecar_bytes = open(target_sidecar, "rb").read()
 
     pil_img = Image.open(src_photo)
-    app = SimpleNamespace(
+    app = AppState(
         current_image_path=src_photo,
         original_pil_image=pil_img,
         faces=[],
@@ -539,7 +557,7 @@ def test_c5_authoritative_doc_preserves_custom_fields_timestamps_and_orientation
     )
     save_project_document(doc)
 
-    app = SimpleNamespace(
+    app = AppState(
         current_image_path=photo,
         original_pil_image=pil_img,
         current_doc=doc,
@@ -573,7 +591,7 @@ def test_c5_authoritative_doc_preserves_custom_fields_timestamps_and_orientation
 
 def test_c6_on_closing_unconditionally_uses_askyesnocancel():
     """Verify C6: on_closing calls askyesnocancel directly without test-mock inspection."""
-    app = SimpleNamespace(
+    app = AppState(
         is_modified=True,
         current_image_path="test.jpg",
         save_current=Mock(return_value=True),
@@ -601,7 +619,7 @@ def test_d1_jpeg_save_and_reopen_identity_match(tmp_path):
         source = opened.copy()
 
     doc = ProjectDocument(str(path), 256, 256, tags=[FaceTag("Name", 0.5, 0.5, 0.1, 0.1)])
-    app = SimpleNamespace(
+    app = AppState(
         current_image_path=str(path), original_pil_image=source, current_doc=doc,
         faces=[t.to_dict() for t in doc.tags], description=doc.description,
         is_modified=False, is_project_dirty=False, is_metadata_dirty=False,
@@ -666,7 +684,7 @@ def test_d2_edit_and_split_dirty_state_lifecycle(tmp_path):
     pil_img = Image.open(photo)
 
     doc = ProjectDocument(photo, pil_img.size[0], pil_img.size[1])
-    app = SimpleNamespace(
+    app = AppState(
         current_image_path=photo, original_pil_image=pil_img, current_doc=doc,
         faces=[], description="", is_modified=False, is_project_dirty=False, is_metadata_dirty=False,
         combo_format=Mock(get=Mock(return_value="Original")),
@@ -709,7 +727,7 @@ def test_d2_layout_only_edit_leaves_metadata_clean(tmp_path):
     pil_img = Image.open(photo)
 
     doc = ProjectDocument(photo, pil_img.size[0], pil_img.size[1])
-    app = SimpleNamespace(
+    app = AppState(
         current_image_path=photo, original_pil_image=pil_img, current_doc=doc,
         faces=[], description="", is_modified=False, is_project_dirty=False, is_metadata_dirty=False,
         combo_format=Mock(get=Mock(return_value="Original")),
@@ -747,7 +765,7 @@ def test_d3_failed_conversion_preserves_source_document_and_no_target_artifacts(
     target_sidecar = get_project_sidecar_path(target_jpg)
 
     doc = ProjectDocument(src_png, 64, 64)
-    app = SimpleNamespace(
+    app = AppState(
         current_image_path=src_png, original_pil_image=image, current_doc=doc,
         faces=[], description="", is_modified=True, is_project_dirty=True, is_metadata_dirty=True,
         combo_format=Mock(get=Mock(return_value="JPEG")),
@@ -782,7 +800,7 @@ def test_d3_successful_conversion_commits_state_and_updates_doc(tmp_path):
     target_sidecar = get_project_sidecar_path(target_png)
 
     doc = ProjectDocument(src_jpg, pil_img.size[0], pil_img.size[1])
-    app = SimpleNamespace(
+    app = AppState(
         current_image_path=src_jpg, original_pil_image=pil_img, current_doc=doc,
         faces=[], description="Converted photo", is_modified=True, is_project_dirty=True, is_metadata_dirty=True,
         combo_format=Mock(get=Mock(return_value="PNG")),
@@ -824,7 +842,7 @@ def test_e1_failed_conversion_preserves_existing_destination_image_and_sidecar(t
         f.write('{"precious_existing_sidecar": true}')
     orig_target_sidecar_bytes = target_sidecar.read_bytes()
 
-    app = SimpleNamespace(
+    app = AppState(
         current_image_path=str(source), current_doc=ProjectDocument(str(source), 64, 64),
         original_pil_image=Image.new("RGB", (64, 64), "red"), faces=[], description="",
         combo_format=Mock(get=Mock(return_value="JPEG")), set_status=Mock(), sort_faces=Mock(),
@@ -860,7 +878,7 @@ def test_e1_failed_conversion_cleans_up_newly_created_target(tmp_path):
     assert not target.exists()
     assert not target_sidecar.exists()
 
-    app = SimpleNamespace(
+    app = AppState(
         current_image_path=str(source), current_doc=ProjectDocument(str(source), 64, 64),
         original_pil_image=Image.new("RGB", (64, 64), "red"), faces=[], description="",
         combo_format=Mock(get=Mock(return_value="JPEG")), set_status=Mock(), sort_faces=Mock(),
@@ -880,7 +898,7 @@ def test_e1_failed_conversion_cleans_up_newly_created_target(tmp_path):
 def test_e2_style_change_accumulates_without_clearing_metadata_dirty():
     """Verify E2: main on_style_changed does NOT clear pre-existing pending metadata."""
     from types import MethodType
-    app = SimpleNamespace(
+    app = AppState(
         current_image_path="photo.jpg", title=Mock(), save_draft_state=Mock(),
         is_project_dirty=True, is_metadata_dirty=True, is_modified=True, draw_canvas=Mock()
     )
@@ -942,7 +960,7 @@ def test_e3_draft_recovery_restores_discrete_dirty_categories(tmp_path):
     save_project_document(draft_doc, is_draft=True)
     assert has_draft(photo)
 
-    app = SimpleNamespace(
+    app = AppState(
         current_image_path=None, is_modified=False, set_status=Mock(),
         combo_style_color=Mock(), combo_style_font_size=Mock(), combo_format=Mock(),
         title=Mock(), rebuild_sidebar=Mock(), draw_canvas=Mock(), update_navigation_controls=Mock()
@@ -980,7 +998,7 @@ def test_r6_conversion_blocked_when_target_image_exists(tmp_path):
     Image.new("RGB", (64, 64), "blue").save(target)
     orig_target_bytes = target.read_bytes()
 
-    app = SimpleNamespace(
+    app = AppState(
         current_image_path=str(source), current_doc=ProjectDocument(str(source), 64, 64),
         original_pil_image=Image.new("RGB", (64, 64), "red"), faces=[], description="",
         combo_format=Mock(get=Mock(return_value="JPEG")), set_status=Mock(), sort_faces=Mock(),
@@ -1016,7 +1034,7 @@ def test_r6_conversion_blocked_when_target_sidecar_exists(tmp_path):
         f.write('{"precious_sidecar": true}')
     orig_sidecar_bytes = target_sidecar.read_bytes()
 
-    app = SimpleNamespace(
+    app = AppState(
         current_image_path=str(source), current_doc=ProjectDocument(str(source), 64, 64),
         original_pil_image=Image.new("RGB", (64, 64), "red"), faces=[], description="",
         combo_format=Mock(get=Mock(return_value="JPEG")), set_status=Mock(), sort_faces=Mock(),
@@ -1051,7 +1069,7 @@ def test_r6_conversion_succeeds_when_destination_absent(tmp_path):
 
     pil_img = Image.open(source)
     doc = ProjectDocument(str(source), pil_img.size[0], pil_img.size[1])
-    app = SimpleNamespace(
+    app = AppState(
         current_image_path=str(source), original_pil_image=pil_img, current_doc=doc,
         faces=[], description="Converted", combo_format=Mock(get=Mock(return_value="PNG")),
         set_status=Mock(), sort_faces=Mock(), rebuild_sidebar=Mock(), draw_canvas=Mock(),

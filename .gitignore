@@ -65,7 +65,6 @@ __pypackages__/
 build/
 develop-eggs/
 dist/
-!dist/PT.exe
 downloads/
 eggs/
 .eggs/
@@ -130,3 +129,6 @@ src/.DS_Store
 .spyproject
 .ropeproject
 .idea/
+# Local review reports and retired working copies
+Plans-Reports/
+Candidate Archive/
