@@ -44,12 +44,82 @@ from project_io import (
     get_project_sidecar_path
 )
 
+# A stable Windows identity keeps the app separate from the Python host.
+if sys.platform == "win32":
+    import ctypes
+    try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("AlirezaMostaghasi.PhotoTagger")
+    except (OSError, AttributeError):
+        pass
+
+
+class ScrollableYearComboBox(ctk.CTkComboBox):
+    """Editable year field with a wheel-scrollable, keyboard-accessible list."""
+    def _open_dropdown_menu(self):
+        if self.cget("state") == "disabled":
+            return
+        popup = tk.Toplevel(self)
+        popup.withdraw()
+        popup.overrideredirect(True)
+        popup.transient(self.winfo_toplevel())
+        values = self.cget("values")
+        frame = tk.Frame(popup, background="#38404E", padx=1, pady=1)
+        frame.pack(fill="both", expand=True)
+        scrollbar = tk.Scrollbar(frame)
+        scrollbar.pack(side="right", fill="y")
+        choices = tk.Listbox(frame, font=("Segoe UI", 12), bg="#2B303A", fg="#F1F5F9",
+                             selectbackground="#5145CD", activestyle="none", borderwidth=0,
+                             highlightthickness=0, exportselection=False, yscrollcommand=scrollbar.set)
+        choices.pack(side="left", fill="both", expand=True)
+        scrollbar.configure(command=choices.yview)
+        # Consume the wheel before Tk's global scrollable-frame handlers run.
+        def scroll_years(event):
+            if getattr(event, "num", None) in (4, 5):
+                steps = -1 if event.num == 4 else 1
+            else:
+                delta = event.delta
+                steps = -int(delta / 120) if abs(delta) >= 120 else (-1 if delta > 0 else 1)
+            choices.yview_scroll(steps, "units")
+            return "break"
+        for widget in (popup, frame, choices, scrollbar):
+            for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+                widget.bind(sequence, scroll_years)
+        for value in values:
+            choices.insert("end", value)
+        if self.get() in values:
+            index = values.index(self.get())
+            choices.selection_set(index)
+            choices.see(index)
+        def choose(event=None):
+            selection = choices.curselection()
+            if selection:
+                self._dropdown_callback(values[selection[0]])
+            popup.destroy()
+        choices.bind("<ButtonRelease-1>", choose)
+        choices.bind("<Return>", choose)
+        popup.bind("<Escape>", lambda event: popup.destroy())
+        def outside(event):
+            if not (popup.winfo_rootx() <= event.x_root < popup.winfo_rootx() + popup.winfo_width()
+                    and popup.winfo_rooty() <= event.y_root < popup.winfo_rooty() + popup.winfo_height()):
+                popup.destroy()
+        popup.bind("<ButtonPress-1>", outside)
+        popup.update_idletasks()
+        height = min(300, max(80, len(values) * 24))
+        y = self.winfo_rooty() + self.winfo_height()
+        if y + height > self.winfo_screenheight():
+            y = max(0, self.winfo_rooty() - height)
+        popup.geometry(f"{max(140, self.winfo_width())}x{height}+{self.winfo_rootx()}+{y}")
+        popup.deiconify()
+        popup.grab_set()
+        choices.focus_set()
+
+
 VERSION_FILE = os.path.join(os.path.dirname(__file__), "VERSION")
 try:
     with open(VERSION_FILE, "r", encoding="utf-8") as _vf:
         APP_VERSION = _vf.read().strip()
 except Exception:
-    APP_VERSION = "3.1.0" 
+    APP_VERSION = "3.2"
 
 # Configure customtkinter appearance
 ctk.set_appearance_mode("Dark")
@@ -511,7 +581,10 @@ class PhotoTaggerApp(ctk.CTk):
         ico_path = os.path.join(base_dir, "app_icon.ico")
         if os.path.exists(ico_path):
             try:
+                self.iconbitmap(default=ico_path)
                 self.iconbitmap(ico_path)
+                from window_icons import install_window_icons
+                install_window_icons(self, ico_path)
             except Exception:
                 pass
         
@@ -1134,7 +1207,7 @@ class PhotoTaggerApp(ctk.CTk):
         for row, text in enumerate(("Year", "Month")):
             ctk.CTkLabel(fields, text=text, width=48, anchor="w", font=("Segoe UI", 12),
                          text_color=COLOR_TEXT_SECONDARY).grid(row=row, column=0, sticky="w", padx=(0, 6))
-        self.combo_date_year = ctk.CTkComboBox(
+        self.combo_date_year = ScrollableYearComboBox(
             fields, values=["- (None)"], width=140, height=32,
             font=("Segoe UI", 13), command=self.on_photo_date_changed,
         )
@@ -1157,7 +1230,7 @@ class PhotoTaggerApp(ctk.CTk):
             wraplength=230,
         )
         self.lbl_photo_date.pack(fill="x", padx=10, pady=(5, 8))
-        WidgetTooltip(self.combo_date_year, "Choose a year or type any year from 1 to 2999.")
+        WidgetTooltip(self.combo_date_year, "Scroll the year list with the mouse wheel, or type any year from 1 to 2999.")
         self.refresh_photo_date_fields()
 
         # Description Header & Input Box
@@ -1703,6 +1776,8 @@ class PhotoTaggerApp(ctk.CTk):
             ]),
             ("PHOTO DATES & CATALOGUING", [
                 ("Where", "Details → Photo Date"),
+                ("Visible exports", "Photo dates appear in interactive ribbons and on the right of tagged image descriptions."),
+                ("Year selection", "Scroll the year list with the mouse wheel or type a year."),
                 ("Calendar", "Gregorian (Miladi) or Solar Hijri (Shamsi)."),
                 ("Year / Month", "Choose known values. None keeps the date unknown."),
                 ("Save", "Stores the date and description in the project."),
@@ -1726,6 +1801,7 @@ class PhotoTaggerApp(ctk.CTk):
             ]),
             ("ABOUT & CREDITS", [
                 ("Application", f"Photo Tagger v{APP_VERSION}"),
+                ("Version numbering", "x.y by default; x.y.z may be used when needed."),
                 ("Developer", "Alireza Mostaghasi"),
                 ("Release date", "2026"),
                 ("Engine", "Pillow, Tkinter, CustomTkinter"),

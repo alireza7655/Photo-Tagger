@@ -1,4 +1,4 @@
-# Photo Tagger 3.1.0
+# Photo Tagger 3.2
 
 Photo Tagger is a Windows desktop app for tagging people in photos, refining badge positions, and sharing annotated copies. It supports English and Persian labels and opens JPEG, PNG, and WebP files.
 
@@ -7,7 +7,7 @@ Photo Tagger is a Windows desktop app for tagging people in photos, refining bad
 
 ## Install on Windows
 
-Download and extract `PhotoTagger_v3.1.0_source.zip` from the [v3.1.0 release](https://github.com/alireza7655/Photo-Tagger/releases/tag/v3.1.0), then follow **Run from source** below with Python 3.12. The source package supports personal use with Python. Windows Smart App Control may block unsigned standalone builds.
+Download and extract `PhotoTagger_v3.2_source.zip` from the [v3.2 release](https://github.com/alireza7655/Photo-Tagger/releases/tag/v3.2), then follow **Run from source** below with Python 3.12. The source package supports personal use with Python. Windows Smart App Control may block unsigned standalone builds.
 
 ## Tag and export a photo
 
@@ -23,7 +23,7 @@ The charcoal workspace includes a scrollable inspector, zoom and fit controls, a
 
 ## Photo dates and future cataloguing
 
-In **Details → Photo Date**, select **Gregorian (Miladi)** or **Solar Hijri (Shamsi)**, then choose a year and month. Each field includes **- (None)**. You can type a year from 1 to 2999 if it is outside the suggested list. A missing year is retained as unknown. Changing the calendar reinterprets the entered year and month numbers in that calendar.
+In **Details → Photo Date**, select **Gregorian (Miladi)** or **Solar Hijri (Shamsi)**, then choose a year and month. Each field includes **- (None)**. The year list supports mouse-wheel scrolling. You can type a year from 1 to 2999 if it is outside the suggested list. A missing year is retained as unknown. Changing the calendar reinterprets the entered year and month numbers in that calendar.
 
 Save stores the description and structured date in the photo's project file. The optional **Also write tags into the photo** setting additionally embeds the date in Photo Tagger's XMP namespace. JPEG, PNG and WebP exports carry the description and date in XMP. Interactive HTML and SVG contain an explicit JSON catalog record.
 
@@ -43,3 +43,9 @@ py -3.12 -m venv .venv
 ```
 
 To build the standalone executable, install PyInstaller into the same environment and run `.\.venv\Scripts\python.exe -m PyInstaller --noconfirm PT.spec`. The executable is written to `dist`.
+
+### Version 3.2
+
+Photo dates now appear beside the description in interactive HTML/SVG ribbons and on the right of the tagged image footer. Unknown dates are omitted. The year list supports mouse-wheel scrolling and keyboard selection. Windows uses the original Photo Tagger taskbar icon.
+
+Version numbers normally use **x.y**. A third component (**x.y.z**) can be used when needed. Version 3.2 also isolates year-list wheel events from the settings panel and loads the original taskbar icon at the current monitor scale, with dedicated icon sizes for common Windows display settings. Restart Photo Tagger after updating.

@@ -22,6 +22,10 @@ The editable `.phototagger.json` project contains the description and photo date
 
 Selecting None for the calendar clears the structured photo date. A calendar can be chosen with neither year nor month known. Changing calendars keeps the year and month numbers and reinterprets them in the selected calendar, rather than converting a date with unknown day precision.
 
+## Visible dates in version 3.2
+
+Tagged raster exports show the entered date at the right of the description footer. Interactive HTML and SVG show it beside the description in the bottom ribbon. Calendar names and partial precision are retained. A completely unknown date adds no visible date label. Export a fresh copy to apply this presentation to previously generated files.
+
 ## Storage locations
 
 | Output | Description and date |

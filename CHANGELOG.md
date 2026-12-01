@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.2 — 2026-11-30
+
+- Display selected Gregorian or Shamsi photo dates beside descriptions in interactive HTML and SVG ribbons.
+- Display the photo date on the right of the tagged raster export footer. Unknown dates remain omitted.
+- Add a scrollable year list while preserving custom typed years and None selections. Keep wheel events inside the list so the settings panel stays still.
+- Load the original taskbar icon at the current monitor scale, with dedicated sizes for common Windows display settings.
+- Use x.y version numbers by default, with x.y.z available when needed.
+- Update Help and installation documentation.
+
 ## 3.1.0
 
 - Added optional Gregorian (Miladi) and Solar Hijri (Shamsi) photo dates, with year and month precision.

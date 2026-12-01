@@ -124,3 +124,47 @@ def test_photo_date_does_not_replace_existing_timestamps(tmp_path):
         assert image.getexif()[306] == "2026:11:29 10:00:00"
         root = ET.fromstring(re.search(b"(<x:xmpmeta.*?</x:xmpmeta>)", image.info["xmp"], re.S).group(1))
         assert root.find(".//{http://ns.adobe.com/xap/1.0/}CreateDate").text == "2026-11-29T10:00:00"
+
+
+@pytest.mark.parametrize("date", [
+    {"calendar": "gregorian", "year": 1963, "month": 8},
+    {"calendar": "solar_hijri", "year": 1342, "month": 5},
+    {"calendar": "gregorian", "year": 1963},
+    {"calendar": "solar_hijri", "month": 5},
+])
+@pytest.mark.parametrize("description", ["Wedding & family", ""])
+def test_visible_date_in_all_exports(tmp_path, monkeypatch, date, description):
+    from PIL import ImageDraw
+    from photo_dates import photo_date_label
+    photo = tmp_path / "visible.jpg"
+    Image.new("RGB", (1000, 700), "gray").save(photo)
+    label = photo_date_label(date)
+    assert write_interactive_html(str(photo), [], description, photo_date=date)
+    content = photo.with_name("visible_interactive.html").read_text(encoding="utf-8")
+    assert 'class="photo-date">Photo date: ' + label in content
+    assert write_interactive_svg(str(photo), [], description, photo_date=date)
+    root = ET.parse(photo.with_name("visible_interactive.svg"))
+    texts = ''.join(root.getroot().itertext())
+    assert 'Photo date: ' + label in texts
+    calls = []
+    original = ImageDraw.ImageDraw.text
+    def record(self, xy, text, *args, **kwargs):
+        calls.append((xy, text))
+        return original(self, xy, text, *args, **kwargs)
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", record)
+    rendered = draw_annotations_on_image(str(photo), [], draw_names=True,
+                                         description=description, photo_date=date)
+    assert rendered.height > 700
+    assert any(text == "PHOTO DATE" and xy[0] > 500 for xy, text in calls)
+    assert any(text == label and xy[0] > 500 for xy, text in calls)
+
+
+def test_unknown_date_does_not_add_visible_ribbon(tmp_path):
+    photo = tmp_path / "unknown.jpg"
+    Image.new("RGB", (500, 400), "gray").save(photo)
+    assert write_interactive_html(str(photo), [], "", photo_date={})
+    content = photo.with_name("unknown_interactive.html").read_text(encoding="utf-8")
+    assert '<div class="description-banner">' not in content
+    assert write_interactive_svg(str(photo), [], "", photo_date={})
+    root = ET.parse(photo.with_name("unknown_interactive.svg"))
+    assert root.find('.//{http://www.w3.org/2000/svg}g[@class="desc-banner"]') is None

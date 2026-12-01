@@ -1,4 +1,4 @@
-from photo_dates import append_photo_date_xmp, read_photo_date_xmp, catalog_json, catalog_xmp
+from photo_dates import append_photo_date_xmp, read_photo_date_xmp, catalog_json, catalog_xmp, normalize_photo_date, photo_date_label
 try:
     import defusedxml.ElementTree as ET
 except ImportError:
@@ -25,6 +25,11 @@ NAMESPACES = {
 
 for prefix, uri in NAMESPACES.items():
     ET.register_namespace(prefix, uri)
+
+def visible_photo_date(value):
+    date = normalize_photo_date(value)
+    return photo_date_label(date) if date["year"] or date["month"] else ""
+
 
 def sort_faces_spatial(faces):
     """
@@ -485,9 +490,13 @@ def write_interactive_html(image_path, tags, description, color_style=None, font
 
         # Description banner HTML
         desc_banner_html = ""
-        if description:
-            desc_escaped = html.escape(description)
-            desc_banner_html = f'<div class="description-banner" dir="auto">Description: {desc_escaped}</div>'
+        date_label = visible_photo_date(photo_date)
+        if description or date_label:
+            desc_escaped = html.escape(description or "")
+            date_escaped = html.escape(date_label)
+            desc_banner_html = ('<div class="description-banner">'
+                + (f'<span dir="auto">Description: {desc_escaped}</span>' if description else '<span></span>')
+                + (f'<span class="photo-date">Photo date: {date_escaped}</span>' if date_label else '') + '</div>')
 
         catalog = catalog_json(description, photo_date).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
@@ -577,7 +586,16 @@ def write_interactive_html(image_path, tags, description, color_style=None, font
             background-color: rgba(30, 41, 59, 0.9);
             backdrop-filter: blur(8px);
             padding: 12px;
-            text-align: center;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            overflow-wrap: anywhere;
+            box-sizing: border-box;
+            max-height: 100%;
+            overflow: hidden;
+            text-align: left;
             font-size: 14px;
             font-style: italic;
             border-top: 1px solid rgba(255, 255, 255, 0.1);
@@ -703,15 +721,39 @@ def write_interactive_svg(image_path, tags, description, color_style=None, font_
 
         # Description banner in SVG
         desc_banner_svg = ""
-        if description:
-            banner_h = 40
+        date_label = visible_photo_date(photo_date)
+        if description or date_label:
+            from PIL import ImageFont
+            try:
+                ribbon_font = ImageFont.truetype("segoeui.ttf", 16)
+            except OSError:
+                ribbon_font = ImageFont.load_default()
+            def wrap_ribbon(text, limit):
+                lines, line = [], ""
+                for char in text:
+                    if char == "\n" or (line and ribbon_font.getlength(line + char) > limit):
+                        lines.append(line)
+                        line = ""
+                    if char != "\n":
+                        line += char
+                if line:
+                    lines.append(line)
+                return lines
+            padding = min(12, width / 20)
+            content_w = max(1, width - 2 * padding)
+            date_w = content_w * 0.40 if description else content_w
+            desc_w = content_w - date_w - padding if date_label else content_w
+            desc_lines_svg = wrap_ribbon("Description: " + description, max(1, desc_w)) if description else []
+            date_lines_svg = wrap_ribbon("Photo date: " + date_label, max(1, date_w)) if date_label else []
+            banner_h = min(height, 2 * padding + 22 * max(len(desc_lines_svg), len(date_lines_svg)))
             banner_y = height - banner_h
-            desc_escaped = html.escape(description)
-            desc_banner_svg = f"""
-  <g class="desc-banner">
-    <rect x="0" y="{banner_y}" width="{width}" height="{banner_h}" fill="#1e293b" fill-opacity="0.85" />
-    <text x="{width // 2}" y="{banner_y + 24}" fill="#f1f5f9" font-family="{font_family}, Segoe UI, Tahoma, Arial, sans-serif" font-size="16" font-style="italic" text-anchor="middle" direction="auto" unicode-bidi="plaintext">Description: {desc_escaped}</text>
-  </g>"""
+            text_nodes = []
+            for lines, x, anchor in ((desc_lines_svg, padding, "start"), (date_lines_svg, width-padding, "end")):
+                for row, line in enumerate(lines):
+                    y = banner_y + padding + 16 + row * 22
+                    if y <= height - 2:
+                        text_nodes.append(f'<text x="{x}" y="{y}" text-anchor="{anchor}" fill="#f1f5f9" font-family="{html.escape(font_family, quote=True)}, Segoe UI, Tahoma, Arial, sans-serif" font-size="16">{html.escape(line)}</text>')
+            desc_banner_svg = f'<g class="desc-banner"><rect x="0" y="{banner_y}" width="{width}" height="{banner_h}" fill="#1e293b" fill-opacity="0.9" />' + ''.join(text_nodes) + '</g>'
 
         # 4. Construct SVG content
         catalog = html.escape(catalog_json(description, photo_date))
@@ -1521,6 +1563,9 @@ def draw_annotations_on_image(
             pad_left = max(20, int(width * 0.03))
             max_text_w = width - (pad_left * 2)
             
+            date_label = visible_photo_date(photo_date)
+            date_column_w = min(int(max_text_w * 0.45), int(draw.textlength(date_label, font=legend_font)) + 12) if date_label else 0
+            description_width = max_text_w - date_column_w - (20 if date_label else 0)
             # Wrap General Photo Description
             desc_lines = []
             if desc_text:
@@ -1534,7 +1579,7 @@ def draw_annotations_on_image(
                             tw = tb[2] - tb[0]
                         except AttributeError:
                             tw, _ = draw.textsize(test_str, font=legend_font)
-                        if tw <= max_text_w or not curr:
+                        if tw <= description_width or not curr:
                             curr.append(w)
                         else:
                             desc_lines.append(' '.join(curr))
@@ -1542,7 +1587,20 @@ def draw_annotations_on_image(
                     if curr:
                         desc_lines.append(' '.join(curr))
                         
-            desc_block_h = (header_h + (len(desc_lines) * line_h) + int(line_h * 0.5)) if desc_lines else 0
+            date_lines = []
+            if date_label:
+                current = ""
+                for word in date_label.split():
+                    candidate = (current + " " + word).strip()
+                    if current and draw.textlength(candidate, font=legend_font) > date_column_w:
+                        date_lines.append(current)
+                        current = word
+                    else:
+                        current = candidate
+                if current:
+                    date_lines.append(current)
+            summary_lines = max(len(desc_lines), len(date_lines))
+            desc_block_h = (header_h + summary_lines * line_h + int(line_h * 0.5)) if summary_lines else 0
 
             # Tagged Persons Grid Layout Pre-calculation
             num_tags = len(tags)
@@ -1631,13 +1689,20 @@ def draw_annotations_on_image(
                 
                 current_y = height + pad_top
                 
-                # Render Description Block
-                if desc_lines:
-                    fdraw.text((pad_left, current_y), "PHOTO DESCRIPTION", font=legend_font, fill=props["legend_header"])
+                # Description and date share the same footer row.
+                if summary_lines:
+                    if desc_lines:
+                        fdraw.text((pad_left, current_y), "PHOTO DESCRIPTION", font=legend_font, fill=props["legend_header"])
+                    if date_lines:
+                        heading = "PHOTO DATE"
+                        fdraw.text((width - pad_left - fdraw.textlength(heading, font=legend_font), current_y), heading, font=legend_font, fill=props["legend_header"])
                     current_y += header_h
-                    for line in desc_lines:
-                        shaped_line = shape_persian_arabic_text(line)
-                        fdraw.text((pad_left, current_y), shaped_line, font=legend_font, fill=props["legend_text"])
+                    for index in range(summary_lines):
+                        if index < len(desc_lines):
+                            fdraw.text((pad_left, current_y), shape_persian_arabic_text(desc_lines[index]), font=legend_font, fill=props["legend_text"])
+                        if index < len(date_lines):
+                            line = date_lines[index]
+                            fdraw.text((width - pad_left - fdraw.textlength(line, font=legend_font), current_y), line, font=legend_font, fill=props["legend_text"])
                         current_y += line_h
                     current_y += int(line_h * 0.5)
 
