@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.2.1 — 2026-12-07
+
+- Restore keyboard focus to the person’s name field when switching from Details to People.
+- Keep date and description edits and close the year picker when leaving Details.
+
 ## 3.2 — 2026-11-30
 
 - Display selected Gregorian or Shamsi photo dates beside descriptions in interactive HTML and SVG ribbons.

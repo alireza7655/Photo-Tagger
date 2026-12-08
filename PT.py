@@ -55,10 +55,21 @@ if sys.platform == "win32":
 
 class ScrollableYearComboBox(ctk.CTkComboBox):
     """Editable year field with a wheel-scrollable, keyboard-accessible list."""
+    def close_dropdown(self):
+        popup = getattr(self, "_year_popup", None)
+        if popup is not None:
+            self._year_popup = None
+            focused = popup.focus_get()
+            restore_focus = focused is not None and focused.winfo_toplevel() == popup
+            popup.destroy()
+            if restore_focus and self.winfo_viewable():
+                self._entry.focus_force()
+
     def _open_dropdown_menu(self):
         if self.cget("state") == "disabled":
             return
-        popup = tk.Toplevel(self)
+        self.close_dropdown()
+        popup = self._year_popup = tk.Toplevel(self)
         popup.withdraw()
         popup.overrideredirect(True)
         popup.transient(self.winfo_toplevel())
@@ -92,16 +103,16 @@ class ScrollableYearComboBox(ctk.CTkComboBox):
             choices.see(index)
         def choose(event=None):
             selection = choices.curselection()
+            self.close_dropdown()
             if selection:
                 self._dropdown_callback(values[selection[0]])
-            popup.destroy()
         choices.bind("<ButtonRelease-1>", choose)
         choices.bind("<Return>", choose)
-        popup.bind("<Escape>", lambda event: popup.destroy())
+        popup.bind("<Escape>", lambda event: self.close_dropdown())
         def outside(event):
             if not (popup.winfo_rootx() <= event.x_root < popup.winfo_rootx() + popup.winfo_width()
                     and popup.winfo_rooty() <= event.y_root < popup.winfo_rooty() + popup.winfo_height()):
-                popup.destroy()
+                self.close_dropdown()
         popup.bind("<ButtonPress-1>", outside)
         popup.update_idletasks()
         height = min(300, max(80, len(values) * 24))
@@ -119,7 +130,7 @@ try:
     with open(VERSION_FILE, "r", encoding="utf-8") as _vf:
         APP_VERSION = _vf.read().strip()
 except Exception:
-    APP_VERSION = "3.2"
+    APP_VERSION = "3.2.1"
 
 # Configure customtkinter appearance
 ctk.set_appearance_mode("Dark")
@@ -2247,13 +2258,24 @@ class PhotoTaggerApp(ctk.CTk):
             self.canvas.configure(cursor="hand2" if self.is_pan_mode else "")
 
     def on_inspector_tab_changed(self, tab_name):
+        leaving_details = self.active_inspector_tab == "Details" and tab_name != "Details"
         self.active_inspector_tab = tab_name
+        if leaving_details:
+            self.combo_date_year.close_dropdown()
+            if self.current_image_path:
+                self.on_description_changed()
+                self.on_photo_date_changed()
         if hasattr(self, 'tab_people_frame') and hasattr(self, 'tab_details_frame') and hasattr(self, 'tab_appearance_frame'):
             self.tab_people_frame.pack_forget()
             self.tab_details_frame.pack_forget()
             self.tab_appearance_frame.pack_forget()
             if "People" in tab_name:
                 self.tab_people_frame.pack(fill="both", expand=True)
+                if leaving_details and self.face_entries:
+                    index = self.selected_face_idx
+                    if index is None or not 0 <= index < len(self.face_entries):
+                        index = 0
+                    self.face_entries[index].focus_set()
             elif "Detail" in tab_name:
                 self.tab_details_frame.pack(fill="both", expand=True)
                 self.update_details_view()
@@ -4361,7 +4383,7 @@ class PhotoTaggerApp(ctk.CTk):
             self.combo_date_month.set("- (None)")
         return True
 
-    def on_description_changed(self, event):
+    def on_description_changed(self, event=None):
         new_desc = self.desc_textbox.get("1.0", "end-1c").strip()
         if self.description != new_desc:
             self.description = new_desc
