@@ -130,7 +130,7 @@ try:
     with open(VERSION_FILE, "r", encoding="utf-8") as _vf:
         APP_VERSION = _vf.read().strip()
 except Exception:
-    APP_VERSION = "3.2.1"
+    APP_VERSION = "3.2.2"
 
 # Configure customtkinter appearance
 ctk.set_appearance_mode("Dark")
@@ -2235,8 +2235,8 @@ class PhotoTaggerApp(ctk.CTk):
         elif "Preview" in mode_name:
             self.active_workspace_mode = "preview"
             if hasattr(self, 'inspector_tab_segmented'):
-                self.inspector_tab_segmented.set("Photo Details")
-                self.on_inspector_tab_changed("Photo Details")
+                self.inspector_tab_segmented.set("Details")
+                self.on_inspector_tab_changed("Details")
 
         self._update_primary_action_hierarchy()
 
@@ -2258,7 +2258,7 @@ class PhotoTaggerApp(ctk.CTk):
             self.canvas.configure(cursor="hand2" if self.is_pan_mode else "")
 
     def on_inspector_tab_changed(self, tab_name):
-        leaving_details = self.active_inspector_tab == "Details" and tab_name != "Details"
+        leaving_details = "Detail" in self.active_inspector_tab and "Detail" not in tab_name
         self.active_inspector_tab = tab_name
         if leaving_details:
             self.combo_date_year.close_dropdown()
@@ -2272,10 +2272,7 @@ class PhotoTaggerApp(ctk.CTk):
             if "People" in tab_name:
                 self.tab_people_frame.pack(fill="both", expand=True)
                 if leaving_details and self.face_entries:
-                    index = self.selected_face_idx
-                    if index is None or not 0 <= index < len(self.face_entries):
-                        index = 0
-                    self.face_entries[index].focus_set()
+                    self.focus_person_name(self.selected_face_idx or 0)
             elif "Detail" in tab_name:
                 self.tab_details_frame.pack(fill="both", expand=True)
                 self.update_details_view()
@@ -2286,6 +2283,24 @@ class PhotoTaggerApp(ctk.CTk):
                 if hasattr(self, 'update_swatch_selection'):
                     self.update_swatch_selection()
         self._update_primary_action_hierarchy()
+
+    def focus_person_name(self, index):
+        if not 0 <= index < len(self.face_entries):
+            return
+        if self.active_inspector_tab != "People":
+            self.inspector_tab_segmented.set("People")
+            self.on_inspector_tab_changed("People")
+        entry = self.face_entries[index]
+        self.update_idletasks()
+        viewport = self.faces_scroll._parent_canvas
+        top = entry.winfo_rooty() - viewport.winfo_rooty()
+        bottom = top + entry.winfo_height()
+        region = viewport.bbox("all")
+        if region and (top < 0 or bottom > viewport.winfo_height()):
+            content_height = region[3] - region[1]
+            if content_height > 0:
+                viewport.yview_moveto((viewport.canvasy(0) + top - region[1] - 8) / content_height)
+        entry.focus_set()
 
     def on_preset_changed(self, preset_name):
         self.current_preset = preset_name
@@ -3868,8 +3883,8 @@ class PhotoTaggerApp(ctk.CTk):
             if clicked_idx is not None:
                 # Select the face and focus the corresponding entry widget
                 self.select_face(clicked_idx)
-                if clicked_idx < len(self.face_entries):
-                    self.face_entries[clicked_idx].focus_set()
+                # Tk's canvas click handler can take focus after this binding.
+                self.after_idle(self.focus_person_name, clicked_idx)
             else:
                 # Start drawing a manual bounding box
                 self.drawing = True
@@ -4002,17 +4017,15 @@ class PhotoTaggerApp(ctk.CTk):
                     'h': nh
                 }
                 self.faces.append(new_face)
+                # Select before sorting so the new tag keeps its selection.
+                self.selected_face_idx = len(self.faces) - 1
                 self.sort_faces()
                 self.set_modified(True)
-                
-                # Auto-select the newly created face
-                self.selected_face_idx = len(self.faces) - 1
                 self.rebuild_sidebar()
                 self.draw_canvas()
                 
                 # Focus on the newly created name entry
-                if self.selected_face_idx < len(self.face_entries):
-                    self.face_entries[self.selected_face_idx].focus_set()
+                self.focus_person_name(self.selected_face_idx)
         else:
             # Clear selection if it was a tiny/invalid drag
             self.selected_face_idx = None

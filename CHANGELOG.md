@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.2.2 — 2026-12-07
+
+- Open People and scroll the matching name field into view when selecting or drawing a tag on the photo.
+- Keep newly drawn tags selected after sorting so the name goes to the correct person.
+
 ## 3.2.1 — 2026-12-07
 
 - Restore keyboard focus to the person’s name field when switching from Details to People.
