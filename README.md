@@ -1,4 +1,4 @@
-# Photo Tagger 3.2.4
+# Photo Tagger 3.3
 
 Photo Tagger is a Windows desktop app for tagging people in photos, refining badge positions, and sharing annotated copies. It supports English and Persian labels and opens JPEG, PNG, and WebP files.
 
@@ -7,7 +7,7 @@ Photo Tagger is a Windows desktop app for tagging people in photos, refining bad
 
 ## Install on Windows
 
-Download and extract `PhotoTagger_v3.2.4_source.zip` from the [v3.2.4 release](https://github.com/alireza7655/Photo-Tagger/releases/tag/v3.2.4), then follow **Run from source** below with Python 3.12. The source package supports personal use with Python. Windows Smart App Control may block unsigned standalone builds.
+Download and extract `PhotoTagger_v3.3_source.zip` from the [v3.3 release](https://github.com/alireza7655/Photo-Tagger/releases/tag/v3.3), then follow **Run from source** below with Python 3.12. The source package supports personal use with Python. Windows Smart App Control may block unsigned standalone builds.
 
 ## Tag and export a photo
 
@@ -20,6 +20,14 @@ Download and extract `PhotoTagger_v3.2.4_source.zip` from the [v3.2.4 release](h
 Use the arrow beside **Save** to enable **Also write tags into the photo**. It is off by default and the app remembers your choice. Save always writes the editable project first. When enabled, it also embeds tags in the original photo, independently of the export format. If that second step fails, the app reports the failure and preserves the saved project.
 
 The charcoal workspace includes a scrollable inspector, zoom and fit controls, and photo rotation. Keyboard shortcuts include **Ctrl+O** to open, **Ctrl+S** to save the project, **Ctrl+E** to export, **Ctrl+0** to fit, and **F1** for Help.
+
+## Descriptions and name suggestions
+
+Right-click the photo description in **Details** to cut, copy, paste, or select all.
+
+**Save** remembers the names in the project for future photos. Type the first few letters in a person’s name field, then click a suggestion or use the arrow keys and **Enter**. Press **Esc** to dismiss suggestions and keep typing your own name.
+
+Open **People → Name Bank** to add, correct, or remove suggestions. Choose **New** to add a name. To correct an existing one, select it, edit the text, and click **Save name**. These edits affect future suggestions. The local bank is stored in `%LOCALAPPDATA%\Photo Tagger\name_bank.sqlite3`.
 
 ## Photo dates and future cataloguing
 
@@ -43,6 +51,10 @@ py -3.12 -m venv .venv
 ```
 
 To build the standalone executable, install PyInstaller into the same environment and run `.\.venv\Scripts\python.exe -m PyInstaller --noconfirm PT.spec`. The executable is written to `dist`.
+
+### Version 3.3
+
+Added a right-click clipboard menu for photo descriptions and an editable Name Bank that suggests names across saved projects.
 
 ### Version 3.2.4
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.3 — 2026-12-31
+
+- Add Cut, Copy, Paste, and Select All to the description context menu.
+- Suggest previously saved names while typing in People.
+- Add Name Bank controls for adding, correcting, and removing future suggestions.
+
 ## 3.2.4 — 2026-12-31
 
 - Keep the month menu open and selectable when leaving the year field.

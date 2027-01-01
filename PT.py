@@ -2,9 +2,11 @@ from photo_dates import normalize_photo_date, photo_date_label, GREGORIAN_MONTHS
 import os
 import sys
 import json
+import sqlite3
 import tkinter as tk
 from tkinter import filedialog, messagebox
 import customtkinter as ctk
+from name_bank import NameBank
 from PIL import Image, ImageDraw, ImageTk
 
 import uuid
@@ -131,7 +133,7 @@ try:
     with open(VERSION_FILE, "r", encoding="utf-8") as _vf:
         APP_VERSION = _vf.read().strip()
 except Exception:
-    APP_VERSION = "3.2.4"
+    APP_VERSION = "3.3"
 
 # Configure customtkinter appearance
 ctk.set_appearance_mode("Dark")
@@ -499,6 +501,7 @@ class PhotoTaggerApp(ctk.CTk):
             os.environ.get("LOCALAPPDATA", os.path.expanduser("~")),
             "Photo Tagger", "preferences.json",
         )
+        self.name_bank = NameBank(os.path.join(os.path.dirname(self._save_preferences_path), "name_bank.sqlite3"))
         write_tags = False
         try:
             with open(self._save_preferences_path, encoding="utf-8") as preferences:
@@ -1069,9 +1072,6 @@ class PhotoTaggerApp(ctk.CTk):
         # Attach accessible tooltips to icon-only and primary action controls
         self.setup_tooltips()
 
-        # Keyboard shortcuts and navigation alternatives
-        self.setup_keyboard_shortcuts()
-
         # Bind responsive window configure handler
         self.bind("<Configure>", self.on_window_configure, add="+")
 
@@ -1139,6 +1139,14 @@ class PhotoTaggerApp(ctk.CTk):
             corner_radius=6
         )
         self.btn_redetect.pack(side="right", padx=2)
+
+        self.btn_name_bank = ctk.CTkButton(
+            self.people_header_frame, text="Name Bank", width=86, height=30,
+            command=self.open_name_bank, fg_color="transparent",
+            hover_color=COLOR_SURFACE_HOVER, text_color=COLOR_TEXT_PRIMARY,
+        )
+        self.btn_name_bank.pack(side="right", padx=2)
+        self.setup_keyboard_shortcuts()
 
         self.faces_scroll = ctk.CTkScrollableFrame(self.tab_people_frame, fg_color="transparent")
         self.faces_scroll.pack(fill="both", expand=True, padx=2, pady=2)
@@ -1255,6 +1263,7 @@ class PhotoTaggerApp(ctk.CTk):
         )
         self.desc_textbox.pack(fill="x", padx=4, pady=(0, 8))
         self.desc_textbox.bind("<KeyRelease>", self.on_description_changed)
+        self.desc_textbox.bind("<Button-3>", self.show_description_menu)
 
         # Safe Preview Restriction Advisory Card
         self.advisory_card = ctk.CTkFrame(self.tab_details_frame, fg_color=COLOR_WORKSPACE, corner_radius=6, border_width=1, border_color=COLOR_BORDER_SUBTLE)
@@ -1783,6 +1792,11 @@ class PhotoTaggerApp(ctk.CTk):
                 ("Layout Mode", "Reposition tags freely with magnetic leader lines, scale badges and numerals 1:1 with Preview and Export, and customize palette."),
                 ("Preview Mode", "Inspect the exact final composite export with matching badge and numeral sizes plus footer.")
             ]),
+            ("NAMES & DESCRIPTIONS", [
+                ("Name suggestions", "Save a project to remember its names. While typing a name, click a suggestion or use the arrow keys and Enter."),
+                ("Name Bank", "Open People → Name Bank to add, correct, or remove suggestions for future photos."),
+                ("Description", "Right-click the description in Details for Cut, Copy, Paste, and Select All."),
+            ]),
             ("PHOTO DATES & CATALOGUING", [
                 ("Where", "Details → Photo Date"),
                 ("Visible exports", "Photo dates appear in interactive ribbons and on the right of tagged image descriptions."),
@@ -1910,7 +1924,7 @@ class PhotoTaggerApp(ctk.CTk):
             self.btn_open_file, self.btn_open_folder, self.btn_help, self.btn_overflow,
             self.btn_save_project, self.btn_save_options, self.btn_export_annotated,
             self.btn_rotate_left, self.btn_rotate_right, self.c_btn_zoom_in,
-            self.c_btn_zoom_out, self.c_btn_fit,
+            self.c_btn_zoom_out, self.c_btn_fit, self.btn_name_bank,
             *self.mode_switcher._buttons_dict.values(),
             *self.tool_switcher._buttons_dict.values(),
         )
@@ -2968,6 +2982,12 @@ class PhotoTaggerApp(ctk.CTk):
                 self.is_project_dirty = False
                 self.set_modified(getattr(self, 'is_metadata_dirty', False), project=False, metadata=False)
                 self.set_status("Project sidecar saved (photo untouched).")
+                bank = getattr(self, "name_bank", None)
+                if bank is not None:
+                    try:
+                        bank.remember(tag.name for tag in self.current_doc.tags)
+                    except (OSError, sqlite3.Error):
+                        self.set_status("Project saved. The Name Bank could not be updated.")
                 return True
         except Exception as e:
             if hasattr(self, 'winfo_exists'):
@@ -3616,6 +3636,7 @@ class PhotoTaggerApp(ctk.CTk):
             )
             entry.grid(row=1, column=0, columnspan=4, sticky="ew", padx=8, pady=(2, 8))
             entry.bind("<FocusIn>", lambda event, i=idx: self.select_face(i))
+            self.bind_name_suggestions(entry, card_frame, var)
             self.face_entries.append(entry)
 
             # Stable UUID preserved in internal state, hidden from routine tagging UI
@@ -4315,6 +4336,191 @@ class PhotoTaggerApp(ctk.CTk):
             self.draw_canvas()
             self.set_status("Face tag deleted.")
             
+    def bind_name_suggestions(self, entry, card, name_var):
+        choices = tk.Listbox(
+            card, height=1, exportselection=False, takefocus=False,
+            bg=COLOR_PHOTO_MATTE, fg=COLOR_TEXT_PRIMARY,
+            selectbackground=COLOR_ACCENT_PRIMARY, selectforeground="#ffffff",
+            borderwidth=0, highlightthickness=1, highlightbackground=COLOR_BORDER_STRONG,
+            font=("Segoe UI", 12),
+        )
+
+        def hide(event=None):
+            choices.grid_remove()
+
+        def refresh(event):
+            if event.keysym in ("Up", "Down", "Return", "Escape", "Tab"):
+                return
+            try:
+                matches = self.name_bank.suggest(name_var.get())
+            except (OSError, sqlite3.Error):
+                hide()
+                return
+            if not matches:
+                hide()
+                return
+            choices.delete(0, "end")
+            choices.insert("end", *matches)
+            choices.configure(height=len(matches))
+            choices.grid(row=2, column=0, columnspan=4, sticky="ew", padx=8, pady=(0, 8))
+            choices.selection_set(0)
+
+        def move(step):
+            if choices.winfo_ismapped():
+                index = (choices.curselection()[0] + step) % choices.size()
+                choices.selection_clear(0, "end")
+                choices.selection_set(index)
+                choices.see(index)
+                return "break"
+
+        def accept(index):
+            name_var.set(choices.get(index))
+            entry.icursor("end")
+            hide()
+            return "break"
+
+        def accept_selected(event):
+            if choices.winfo_ismapped():
+                return accept(choices.curselection()[0])
+
+        def dismiss(event):
+            if choices.winfo_ismapped():
+                hide()
+                return "break"
+
+        entry.bind("<KeyRelease>", refresh)
+        entry.bind("<FocusOut>", hide)
+        entry.bind("<Unmap>", hide)
+        entry.bind("<Down>", lambda event: move(1))
+        entry.bind("<Up>", lambda event: move(-1))
+        entry.bind("<Return>", accept_selected)
+        entry.bind("<Escape>", dismiss)
+        choices.bind("<Button-1>", lambda event: accept(choices.nearest(event.y)))
+
+    def open_name_bank(self):
+        existing = getattr(self, "_name_bank_window", None)
+        if existing is not None and existing.winfo_exists():
+            existing.lift()
+            existing.focus_set()
+            return
+
+        window = self._name_bank_window = ctk.CTkToplevel(self)
+        window.title("Name Bank")
+        window.geometry("430x410")
+        window.minsize(350, 320)
+        window.transient(self)
+        ctk.CTkLabel(
+            window, text="Name Bank", font=("Segoe UI", 18, "bold"),
+        ).pack(anchor="w", padx=16, pady=(12, 0))
+        ctk.CTkLabel(
+            window, text="Saved photo names appear as suggestions while typing.",
+            text_color=COLOR_TEXT_SECONDARY, wraplength=315, justify="left",
+        ).pack(anchor="w", padx=16, pady=(0, 8))
+
+        list_frame = ctk.CTkFrame(window, fg_color=COLOR_PHOTO_MATTE)
+        list_frame.pack(fill="both", expand=True, padx=16)
+        names = tk.Listbox(
+            list_frame, exportselection=False, bg=COLOR_PHOTO_MATTE, fg=COLOR_TEXT_PRIMARY,
+            selectbackground=COLOR_ACCENT_PRIMARY, borderwidth=0, highlightthickness=0,
+            font=("Segoe UI", 12),
+        )
+        scrollbar = ctk.CTkScrollbar(list_frame, command=names.yview)
+        scrollbar.pack(side="right", fill="y")
+        names.configure(yscrollcommand=scrollbar.set)
+        names.pack(side="left", fill="both", expand=True, padx=6, pady=4)
+        editor = ctk.CTkEntry(window, placeholder_text="Name")
+        editor.pack(fill="x", padx=16, pady=(8, 0))
+        feedback = ctk.CTkLabel(window, text="", text_color=COLOR_TEXT_SECONDARY, wraplength=315)
+        feedback.pack(anchor="w", padx=16)
+        controls = ctk.CTkFrame(window, fg_color="transparent")
+        controls.pack(fill="x", padx=16, pady=(0, 12))
+
+        def selected():
+            indices = names.curselection()
+            return names.get(indices[0]) if indices else None
+
+        def refresh(select=None):
+            try:
+                labels = self.name_bank.names()
+            except (OSError, sqlite3.Error):
+                feedback.configure(text="The Name Bank could not be read.")
+                return
+            names.delete(0, "end")
+            if labels:
+                names.insert("end", *labels)
+            if select in labels:
+                index = labels.index(select)
+                names.selection_set(index)
+                names.see(index)
+            feedback.configure(text="" if labels else "No saved names yet.")
+
+        def start_new():
+            names.selection_clear(0, "end")
+            editor.delete(0, "end")
+            editor.focus_set()
+
+        def select_name(event):
+            name = selected()
+            if name is not None:
+                editor.delete(0, "end")
+                editor.insert(0, name)
+
+        def save_name(event=None):
+            try:
+                label = self.name_bank.update(editor.get(), previous=selected())
+            except ValueError as error:
+                feedback.configure(text=str(error))
+            except (OSError, sqlite3.Error):
+                feedback.configure(text="The name could not be saved.")
+            else:
+                refresh(label)
+
+        def remove_name():
+            name = selected()
+            if name is None:
+                feedback.configure(text="Select a name to remove.")
+                return
+            try:
+                self.name_bank.remove(name)
+            except (OSError, sqlite3.Error):
+                feedback.configure(text="The name could not be removed.")
+            else:
+                start_new()
+                refresh()
+
+        names.bind("<<ListboxSelect>>", select_name)
+        editor.bind("<Return>", save_name)
+        window.bind("<Escape>", lambda event: window.destroy())
+        for label, action in (("New", start_new), ("Save name", save_name), ("Remove", remove_name)):
+            ctk.CTkButton(controls, text=label, width=80, command=action).pack(side="left", padx=(0, 6))
+        refresh()
+
+    def show_description_menu(self, event):
+        text = event.widget
+        menu = getattr(self, "_description_menu", None)
+        if menu is None:
+            menu = self._description_menu = tk.Menu(text, tearoff=False)
+            for label in ("Cut", "Copy", "Paste"):
+                menu.add_command(label=label, command=lambda action=label: self.description_clipboard(action))
+            menu.add_separator()
+            menu.add_command(label="Select All", command=lambda: text.tag_add("sel", "1.0", "end-1c"))
+        has_selection = bool(text.tag_ranges("sel"))
+        for label in ("Cut", "Copy"):
+            menu.entryconfigure(label, state="normal" if has_selection else "disabled")
+        text.focus_set()
+        if not has_selection:
+            text.mark_set("insert", f"@{event.x},{event.y}")
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
+        return "break"
+
+    def description_clipboard(self, action):
+        self.desc_textbox._textbox.event_generate(f"<<{action}>>")
+        if action != "Copy":
+            self.on_description_changed()
+
     def on_name_changed(self, idx, var):
         if 0 <= idx < len(self.faces):
             new_name = var.get()
