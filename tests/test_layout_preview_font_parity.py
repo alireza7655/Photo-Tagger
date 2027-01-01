@@ -31,8 +31,9 @@ def _stub_dialogs():
     PT.messagebox.showerror = lambda *a, **k: None
 
 
-def test_version_is_3_2_3():
-    assert APP_VERSION == "3.2.3"
+def test_version_matches_release_file():
+    with open(os.path.join(BASE_DIR, "VERSION"), encoding="utf-8") as version_file:
+        assert APP_VERSION == version_file.read().strip()
 
 
 def test_linear_badge_radius_scaling():
@@ -201,7 +202,7 @@ def test_layout_preview_parity_and_ui_interactions():
 
 if __name__ == "__main__":
     tests = [
-        test_version_is_3_2_3,
+        test_version_matches_release_file,
         test_linear_badge_radius_scaling,
         test_badge_font_fits_inside_all_presets_and_fonts,
         test_tk_pixel_font_matches_pillow_metrics,

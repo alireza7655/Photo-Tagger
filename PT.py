@@ -131,7 +131,7 @@ try:
     with open(VERSION_FILE, "r", encoding="utf-8") as _vf:
         APP_VERSION = _vf.read().strip()
 except Exception:
-    APP_VERSION = "3.2.3"
+    APP_VERSION = "3.2.4"
 
 # Configure customtkinter appearance
 ctk.set_appearance_mode("Dark")
@@ -1788,7 +1788,7 @@ class PhotoTaggerApp(ctk.CTk):
                 ("Visible exports", "Photo dates appear in interactive ribbons and on the right of tagged image descriptions."),
                 ("Year selection", "Scroll the year list with the mouse wheel or type a year."),
                 ("Calendar", "Gregorian (Miladi) or Solar Hijri (Shamsi)."),
-                ("Year / Month", "Choose known values. None keeps the date unknown."),
+                ("Year / Month", "After entering the year, choose the month directly. Use None for any unknown value."),
                 ("Save", "Stores the date and description in the project."),
                 ("Save options", "Optionally embed them into the original photo."),
                 ("Sorting", "Exports include structured dates for scripts and AI."),
@@ -4357,11 +4357,14 @@ class PhotoTaggerApp(ctk.CTk):
         if self.combo_date_year.cget("values") != years:
             self.combo_date_year.configure(values=years)
         months = SHAMSI_MONTHS if system == "solar_hijri" else GREGORIAN_MONTHS
-        self.combo_date_month.configure(
-            values=["- (None)"] + (list(months) if system else []),
-            state="readonly",
-        )
-        self.combo_date_year.configure(state="normal" if system else "readonly")
+        month_choices = ["- (None)"] + (list(months) if system else [])
+        # A year focus change can arrive while Windows is opening the month menu.
+        # Replacing identical choices would delete the items the user is selecting.
+        if self.combo_date_month.cget("values") != month_choices:
+            self.combo_date_month.configure(values=month_choices)
+        year_state = "normal" if system else "readonly"
+        if self.combo_date_year.cget("state") != year_state:
+            self.combo_date_year.configure(state=year_state)
 
     def on_photo_date_changed(self, event=None):
         if getattr(self, "_hydrating", False):

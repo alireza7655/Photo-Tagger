@@ -1,4 +1,5 @@
 import tkinter as tk
+from unittest.mock import patch
 
 from PIL import Image
 
@@ -19,7 +20,19 @@ def test_details_to_people_restores_name_typing_and_saves_details(tmp_path):
         app.update()
         app.combo_date_calendar._dropdown_callback('Gregorian (Miladi)')
         app.combo_date_year.set('1963')
-        app.combo_date_month._dropdown_callback('January')
+        year_entry = app.combo_date_year._entry
+        year_entry.focus_force()
+        app.update()
+        month = app.combo_date_month
+        menu = month._dropdown_menu
+        # Simulate the focus loss that Windows delivers as the menu opens.
+        with patch.object(menu, 'open', side_effect=lambda *_: year_entry.event_generate('<FocusOut>')) as open_menu:
+            with patch.object(menu, 'delete', wraps=menu.delete) as delete_items:
+                month._clicked()
+                open_menu.assert_called_once()
+                delete_items.assert_not_called()
+                menu.invoke(1)
+        assert app.photo_date['month'] == 1
         description = app.desc_textbox._textbox
         description.focus_force()
         app.update()

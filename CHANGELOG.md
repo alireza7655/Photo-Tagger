@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.2.4 — 2026-12-31
+
+- Keep the month menu open and selectable when leaving the year field.
+
 ## 3.2.3 — 2026-12-31
 
 - Match tag badge and numeral font sizing 1:1 between Layout, Preview, and exported images using shared pixel-based numeral metrics.
