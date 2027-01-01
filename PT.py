@@ -18,6 +18,7 @@ from metadata import (
     sort_faces_spatial,
     compute_badge_metrics,
     compute_default_badge_positions,
+    get_badge_font_size,
     get_badge_radius,
     shape_persian_arabic_text
 )
@@ -130,7 +131,7 @@ try:
     with open(VERSION_FILE, "r", encoding="utf-8") as _vf:
         APP_VERSION = _vf.read().strip()
 except Exception:
-    APP_VERSION = "3.2.2"
+    APP_VERSION = "3.2.3"
 
 # Configure customtkinter appearance
 ctk.set_appearance_mode("Dark")
@@ -331,7 +332,9 @@ def draw_canvas_badge(canvas, cx, cy, num_str, r, fill_color, text_color="#fffff
         num_color = calc_text
     
     from metadata import get_badge_treatment
-    border_pixels, bold_numerals, numeral_scale = get_badge_treatment(style_preset, r)
+    border_pixels, bold_numerals, _ = get_badge_treatment(style_preset, r)
+    if border_pixels > 0:
+        border_pixels = min(border_pixels, max(1, int(round(r * 0.30))))
 
     # Invisible base bounding rectangle so coords queries for tags return the outer bounding box
     canvas.create_rectangle(cx - hw, cy - hh, cx + hw, cy + hh, fill="", outline="", tags=tags)
@@ -396,19 +399,12 @@ def draw_canvas_badge(canvas, cx, cy, num_str, r, fill_color, text_color="#fffff
                 canvas.create_arc(cx - hw, cy - r, cx - hw + 2*r, cy + r, start=90, extent=180, style="arc", outline=border_col, width=border_pixels, tags=tags)
                 canvas.create_arc(cx + hw - 2*r, cy - r, cx + hw, cy + r, start=270, extent=180, style="arc", outline=border_col, width=border_pixels, tags=tags)
     
-    digit_count = len(str(num_str))
-    if digit_count <= 1:
-        font_sz = max(8, int(r * 0.72))
-    elif digit_count == 2:
-        font_sz = max(8, int(r * 0.70))
-    elif digit_count == 3:
-        font_sz = max(8, int(r * 0.65))
-    else:
-        font_sz = max(7, int(r * 0.58))
-        
-    font_sz = max(7, round(font_sz * numeral_scale))
-    canvas.create_text(cx, cy, text=str(num_str), fill=num_color,
-                       font=(font_family, font_sz, "bold" if bold_numerals else "normal"), tags=tags)
+    font_px = get_badge_font_size(r, num_str, style_preset=style_preset)
+    canvas.create_text(
+        cx, cy, text=str(num_str), fill=num_color,
+        font=(font_family, -font_px, "bold" if bold_numerals else "normal"),
+        tags=tags
+    )
 
 
 def _resolve_app_badge_shape(app) -> str:
@@ -1433,7 +1429,7 @@ class PhotoTaggerApp(ctk.CTk):
         self.entry_badge_scale.pack(side="right", padx=(4, 8))
         self.entry_badge_scale.bind("<Return>", self.on_scale_input_committed)
         self.entry_badge_scale.bind("<FocusOut>", self.on_scale_input_committed)
-        WidgetTooltip(self.entry_badge_scale, "Badge scale from 0.50 to 2.00. Press Enter to apply.")
+        WidgetTooltip(self.entry_badge_scale, "Badge and numeral scale from 0.50x to 2.00x (matches Layout, Preview, and Export). Press Enter to apply.")
 
 
         self.slider_badge_scale = ctk.CTkSlider(
@@ -1450,6 +1446,7 @@ class PhotoTaggerApp(ctk.CTk):
         )
         self.slider_badge_scale.pack(fill="x", padx=10, pady=(1, 4))
         self.slider_badge_scale.set(1.0)
+        WidgetTooltip(self.slider_badge_scale, "Badge and numeral scale from 0.50x to 2.00x (matches Layout, Preview, and Export).")
 
         # Retain combo_style_font_size in memory for programmatic test access
         self.combo_style_font_size = ctk.CTkComboBox(
@@ -1526,6 +1523,7 @@ class PhotoTaggerApp(ctk.CTk):
         self.badge_preview_canvas = tk.Canvas(self.badge_preview_frame, bg=COLOR_PHOTO_MATTE, highlightthickness=0, height=42)
         self.badge_preview_canvas.pack(fill="both", expand=True, padx=4, pady=2)
         self.badge_preview_canvas.bind("<Configure>", lambda e: self.update_badge_shape_preview())
+        WidgetTooltip(self.badge_preview_canvas, "Live badge and numeral preview matching Layout, Preview, and Export.")
 
         # Section 3: Tag Typography
         self.lbl_sec_font = ctk.CTkLabel(
@@ -1782,8 +1780,8 @@ class PhotoTaggerApp(ctk.CTk):
         sections = [
             ("WORKSPACE & MODES", [
                 ("Tagging Mode", "Detect faces, draw bounding boxes, assign names, and order tags spatially."),
-                ("Layout Mode", "Reposition tags freely with magnetic leader lines, scale badges, and customize palette."),
-                ("Preview Mode", "Inspect exact final composite export with non-destructive overlays.")
+                ("Layout Mode", "Reposition tags freely with magnetic leader lines, scale badges and numerals 1:1 with Preview and Export, and customize palette."),
+                ("Preview Mode", "Inspect the exact final composite export with matching badge and numeral sizes plus footer.")
             ]),
             ("PHOTO DATES & CATALOGUING", [
                 ("Where", "Details → Photo Date"),
@@ -2306,6 +2304,8 @@ class PhotoTaggerApp(ctk.CTk):
         self.current_preset = preset_name
         if hasattr(self, 'update_swatch_selection'):
             self.update_swatch_selection()
+        if hasattr(self, 'update_badge_shape_preview'):
+            self.update_badge_shape_preview()
         self.render_revision = getattr(self, 'render_revision', 0) + 1
         self.last_bg_key = None
         self.set_modified(True, project=True, metadata=False)
@@ -3309,12 +3309,12 @@ class PhotoTaggerApp(ctk.CTk):
         # Handle Preview & Export mode (pure in-memory generation with unified styling)
         if mode == "preview":
             color_style = self.get_selected_color_style()
+            font_style = self.get_selected_font_size_style()
             rot_key = getattr(self, '_rotation_angle', 0)
-            current_key = ("preview", self.current_image_path, canvas_w, canvas_h, self.zoom_factor, self.view_center_x, self.view_center_y, current_rev, current_preset, selected_shape, color_style["hex"], selected_tag_font, rot_key)
+            current_key = ("preview", self.current_image_path, canvas_w, canvas_h, self.zoom_factor, self.view_center_x, self.view_center_y, current_rev, current_preset, selected_shape, color_style["hex"], selected_tag_font, rot_key, round(font_style["scale"], 3))
             if not hasattr(self, 'last_bg_key') or self.last_bg_key != current_key:
                 self.last_bg_key = current_key
                 self.canvas.delete("bg_image")
-                font_style = self.get_selected_font_size_style()
                 try:
                     img_source = self.original_pil_image if getattr(self, '_image_rotated', False) and self.original_pil_image is not None else self.current_image_path
                     pimg = draw_annotations_on_image(
@@ -3393,7 +3393,8 @@ class PhotoTaggerApp(ctk.CTk):
         orig_w, orig_h = self.original_pil_image.size
         # Unified badge metrics scaling proportionally with canvas view and font style
         r_img = get_badge_radius(orig_w, orig_h, font_style)
-        base_badge_r = max(11, int(r_img * self.scale))
+        tagging_badge_r = max(10, round(r_img * self.scale))
+        layout_badge_r = max(2, round(r_img * self.scale))
         
         # Unified default positions from shared metadata engine
         default_positions = compute_default_badge_positions(self.faces, orig_w, orig_h, font_style, badge_shape=selected_shape)
@@ -3432,13 +3433,13 @@ class PhotoTaggerApp(ctk.CTk):
                 # Draw number badge pill/circle at top-left
                 badge_x = cx + 12
                 badge_y = cy - 12 if cy - 12 > 12 else cy + 12
-                draw_canvas_badge(self.canvas, badge_x, badge_y, str(idx + 1), base_badge_r, default_color, text_color=badge_text_color, badge_shape=selected_shape, tags=("overlay", f"badge_{idx}"), font_family=selected_tag_font, style_preset=getattr(self, 'current_preset', 'Classic'))
+                draw_canvas_badge(self.canvas, badge_x, badge_y, str(idx + 1), tagging_badge_r, default_color, text_color=badge_text_color, badge_shape=selected_shape, tags=("overlay", f"badge_{idx}"), font_family=selected_tag_font, style_preset=getattr(self, 'current_preset', 'Classic'))
 
                 # Draw name label if present (with high-contrast dark backing for pale portraits)
                 name = face['name'].strip() if face['name'] else ""
                 if name:
                     display_name = shape_persian_arabic_text(name)
-                    lbl_x = badge_x + base_badge_r + 6
+                    lbl_x = badge_x + tagging_badge_r + 6
                     txt_id = self.canvas.create_text(
                         lbl_x, badge_y, 
                         text=display_name, 
@@ -3483,15 +3484,17 @@ class PhotoTaggerApp(ctk.CTk):
                 
                 # Selection halo ring while keeping chosen fill visible
                 if is_sel or is_drag:
-                    ring_r = base_badge_r + 4
-                    if selected_shape == "square":
-                        self.canvas.create_rectangle(bcx - ring_r, bcy - ring_r, bcx + ring_r, bcy + ring_r, outline=selected_color, width=2, tags="overlay")
+                    sel_metrics = compute_badge_metrics(str(idx + 1), layout_badge_r, badge_shape=selected_shape)
+                    ring_hw = sel_metrics.width / 2.0 + 4
+                    ring_hh = sel_metrics.height / 2.0 + 4
+                    if selected_shape in ("square", "rounded_square"):
+                        self.canvas.create_rectangle(bcx - ring_hw, bcy - ring_hh, bcx + ring_hw, bcy + ring_hh, outline=selected_color, width=2, tags="overlay")
                     else:
-                        self.canvas.create_oval(bcx - ring_r, bcy - ring_r, bcx + ring_r, bcy + ring_r, outline=selected_color, width=2, tags="overlay")
+                        self.canvas.create_oval(bcx - ring_hw, bcy - ring_hh, bcx + ring_hw, bcy + ring_hh, outline=selected_color, width=2, tags="overlay")
 
                 # Draw circle-to-pill badge (chosen fill remains visible!)
                 badge_fill = default_color
-                draw_canvas_badge(self.canvas, bcx, bcy, str(idx + 1), base_badge_r, badge_fill, text_color=badge_text_color, badge_shape=selected_shape, tags=("overlay", "badge_element", f"badge_{idx}"), font_family=selected_tag_font, style_preset=getattr(self, 'current_preset', 'Classic'))
+                draw_canvas_badge(self.canvas, bcx, bcy, str(idx + 1), layout_badge_r, badge_fill, text_color=badge_text_color, badge_shape=selected_shape, tags=("overlay", "badge_element", f"badge_{idx}"), font_family=selected_tag_font, style_preset=getattr(self, 'current_preset', 'Classic'))
 
         # Footer description overlay on canvas if present
         if self.mouse_in_canvas and self.hovered_face_idx is None and self.description and mode != "preview":
@@ -3855,7 +3858,9 @@ class PhotoTaggerApp(ctk.CTk):
                 if bounds is None:
                     continue
                 left, top, right, bottom = bounds
-                if left - 8 <= event.x <= right + 8 and top - 8 <= event.y <= bottom + 8:
+                pad_x = max(8.0, 12.0 - (right - left) / 2.0)
+                pad_y = max(8.0, 12.0 - (bottom - top) / 2.0)
+                if left - pad_x <= event.x <= right + pad_x and top - pad_y <= event.y <= bottom + pad_y:
                     outside = not (left <= event.x <= right and top <= event.y <= bottom)
                     distance = (event.x - (left + right) / 2) ** 2 + (event.y - (top + bottom) / 2) ** 2
                     candidates.append((outside, distance, idx))
@@ -5427,11 +5432,8 @@ class Output2bEditorWindow(ctk.CTkToplevel):
                 self.canvas.create_image(canvas_w // 2, canvas_h // 2, image=self.tk_preview, anchor="center")
                 
                 # Render native Tkinter interactive canvas items for all face badges (photo bounds only)
-                base_font_size = max(16, int(min(photo_w, photo_h) / 45))
-                scale_factor = font_style.get("scale", 1.0)
-                uniform_badge_r = max(14, int(base_font_size * 0.95 * scale_factor))
-                badge_r_canvas = max(11, int(uniform_badge_r * scale))
-                font_size_canvas = max(9, int(badge_r_canvas * 0.72))
+                uniform_badge_r = get_badge_radius(photo_w, photo_h, font_style)
+                badge_r_canvas = max(2, round(uniform_badge_r * scale))
                 
                 for idx, f in enumerate(self.parent.faces):
                     bx_norm = f.get('bx') if f.get('bx') is not None else f['x']

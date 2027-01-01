@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.2.3 — 2026-12-31
+
+- Match tag badge and numeral font sizing 1:1 between Layout, Preview, and exported images using shared pixel-based numeral metrics.
+- Remove the artificial minimum badge size floor in Layout so scaling from 0.50x to 2.00x reflects Preview and Export accurately while keeping generous drag hit areas.
+- Scale badge radii linearly across all photo resolutions and refresh the Appearance badge preview when switching presets.
+- Update Appearance tooltips, Help guide, and documentation.
+
 ## 3.2.2 — 2026-12-07
 
 - Open People and scroll the matching name field into view when selecting or drawing a tag on the photo.

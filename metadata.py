@@ -867,7 +867,7 @@ def compute_badge_metrics(num_val, base_radius, badge_shape="auto"):
         corner_radius = 0
         is_pill = (n > 1)
     elif shape == "rounded_square":
-        corner_radius = max(3, int(base_radius * 0.35))
+        corner_radius = min(max(1, int(base_radius)), max(1, int(base_radius * 0.35)))
         is_pill = (n > 1)
     else: # "auto"
         corner_radius = base_radius
@@ -878,11 +878,12 @@ def compute_badge_metrics(num_val, base_radius, badge_shape="auto"):
 
 def get_badge_radius(image_width, image_height, font_size_style=None):
     """
-    Returns image-space uniform badge radius across all tags.
+    Returns image-space uniform badge radius across all tags, scaling
+    linearly with the chosen badge scale factor.
     """
     scale_factor = font_size_style.get("scale", 1.0) if font_size_style else 1.0
-    font_size = max(14, int(min(image_width, image_height) / 50 * scale_factor))
-    return max(14, int(font_size * 0.95 * scale_factor))
+    base_font = max(14.0, min(image_width, image_height) / 50.0)
+    return max(8, int(round(base_font * 0.95 * scale_factor)))
 
 
 # Arabic and Persian presentation forms and shaping
@@ -1086,6 +1087,25 @@ def get_badge_treatment(preset, radius):
     if "print" in name:
         return max(1, round(radius * 0.065)), False, 1.0
     return max(2, round(radius * 0.13)), True, 1.0
+
+
+def get_badge_font_size(radius, num_str, style_preset="Classic"):
+    """
+    Returns the canonical pixel em-size for a badge numeral given the badge radius,
+    digit string, and style preset. Shared by Layout (Tk Canvas pixel font) and
+    Preview/Export (Pillow TrueType font) so numeral proportions match 1:1.
+    """
+    _, _, numeral_scale = get_badge_treatment(style_preset, radius)
+    digit_count = len(str(num_str))
+    if digit_count <= 1:
+        factor = 1.00
+    elif digit_count == 2:
+        factor = 0.94
+    elif digit_count == 3:
+        factor = 0.86
+    else:
+        factor = 0.76
+    return max(1, int(round(radius * factor * numeral_scale)))
 
 
 def get_preset_rendering_properties(style_preset="Classic", color_style=None):
@@ -1494,17 +1514,7 @@ def draw_annotations_on_image(
                                 width=b_width
                             )
 
-                    digit_count = len(num_str)
-                    if digit_count <= 1:
-                        badge_font_scale = 0.72
-                    elif digit_count == 2:
-                        badge_font_scale = 0.70
-                    elif digit_count == 3:
-                        badge_font_scale = 0.65
-                    else:
-                        badge_font_scale = 0.58
-                        
-                    badge_font_size = max(8, int(badge_r * badge_font_scale * numeral_scale))
+                    badge_font_size = get_badge_font_size(badge_r, num_str, style_preset=style_preset)
                     badge_font = None
                     for path in numeral_font_paths:
                         try:
